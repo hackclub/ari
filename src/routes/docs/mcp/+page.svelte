@@ -2,6 +2,7 @@
 	import Note from '$lib/components/docs/Note.svelte';
 	import ConnectSections from './sections/ConnectSections.svelte';
 	import ProgramSections from './sections/ProgramSections.svelte';
+	import ReviewSections from './sections/ReviewSections.svelte';
 	import ReferenceSections from './sections/ReferenceSections.svelte';
 	import SetupSections from './sections/SetupSections.svelte';
 
@@ -29,6 +30,7 @@
 	</header>
 
 	<ConnectSections endpoint={data.endpoint} />
+	<ReviewSections />
 	<ProgramSections ingestBaseUrl={data.ingestBaseUrl} />
 	<SetupSections ingestBaseUrl={data.ingestBaseUrl} />
 	<ReferenceSections />

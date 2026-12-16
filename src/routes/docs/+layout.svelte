@@ -44,6 +44,7 @@
 				{ id: 'connecting', label: 'Tokens and connecting' },
 				{ id: 'access', label: 'What a token can reach' },
 				{ id: 'rest', label: 'REST and OpenAPI' },
+				{ id: 'reviewing', label: 'Reviewing from a client' },
 				{ id: 'create', label: 'Creating a program' },
 				{ id: 'settings', label: 'Changing settings' },
 				{ id: 'review-tools', label: 'Checklist and fields' },

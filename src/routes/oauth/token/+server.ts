@@ -89,6 +89,7 @@ export const POST: RequestHandler = async ({ request }) => {
 				tokenHash: hash,
 				userId: data.userId,
 				canWrite: data.canWrite,
+				canReview: data.canReview,
 				programIds: data.programIds,
 				label: 'OAuth connection (claude.ai)',
 				last4,
@@ -100,6 +101,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			token: tail4(raw),
 			userId: data.userId,
 			canWrite: data.canWrite,
+			canReview: data.canReview,
 			parentTokenId: parent?.id ?? null,
 			expiresAt: expiresAt.toISOString()
 		});

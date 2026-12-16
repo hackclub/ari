@@ -26,6 +26,7 @@
 		ownerEmail: string;
 		ownerColor: string;
 		canWrite: boolean;
+		canReview: boolean;
 		programs: string[];
 		state: 'active' | 'expired' | 'revoked';
 		created: string;
@@ -69,6 +70,9 @@
 		{ key: 'expires', label: 'Expires', width: '110px', hideBelow: 'sm' }
 	]);
 
+	const scopeLabel = (token: Token) =>
+		[token.canReview && 'review', token.canWrite && 'manage'].filter(Boolean).join(' · ') ||
+		'read-only';
 	const reachLabel = (token: Token) =>
 		token.programs.length ? token.programs.join(', ') : 'All programs';
 	const agoLabel = (span: string) => (span === 'now' ? 'just now' : `${span} ago`);
@@ -130,7 +134,7 @@
 				<div class="token">
 					<span class="name">
 						{row.label}
-						<Badge>{row.canWrite ? 'read-write' : 'read-only'}</Badge>
+						<Badge>{scopeLabel(row)}</Badge>
 					</span>
 					<span class="meta mono">…{row.last4} · created {agoLabel(row.created)}</span>
 					{#if row.parent}

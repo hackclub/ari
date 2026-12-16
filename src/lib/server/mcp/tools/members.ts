@@ -56,7 +56,7 @@ export const whoami: Tool = {
 	spec: {
 		name: 'whoami',
 		description:
-			'Identity behind the current token: the owning user, their org permissions and their memberships in the programs this token reaches, the token label, whether it can write, and the programs it is limited to (empty = every program the owner can reach).',
+			'Identity behind the current token: the owning user, their org permissions and their memberships in the programs this token reaches, the token label, whether it can manage programs (canWrite) and review (canReview), and the programs it is limited to (empty = every program the owner can reach).',
 		inputSchema: { type: 'object', properties: {}, additionalProperties: false }
 	},
 	handler: async (_args, context) => ({
@@ -69,6 +69,7 @@ export const whoami: Tool = {
 		),
 		token: context.tokenLabel,
 		canWrite: context.canWrite,
+		canReview: context.canReview,
 		programIds: context.programIds
 	})
 };

@@ -100,3 +100,43 @@ export const privateArguments = `{
   "program": "PROGRAM_ID",
   "privateSettings": { "entryFromGetProgramSettings": "value" }
 }`;
+
+export const reviewFormReply = `{
+  "id": "SUBMISSION_ID",
+  "title": "project12",
+  "status": "pending",
+  "track": "software",
+  "version": 2,
+  "ingestVersion": 3,
+  "reauthRequired": false,
+  "claim": { "mine": false, "heldBy": null, "until": null },
+  "rules": { "auditMinimumCharacters": 100, "hoursJustification": true, "allowDeflation": true },
+  "checklist": ["README explains how to run it", "Demo link works"],
+  "fields": [
+    { "key": "quality", "label": "Project quality", "type": "select", "description": null, "options": ["Low", "Okay", "Great"], "required": true }
+  ],
+  "fixes": [
+    { "reviewId": "REVIEW_ID", "version": 1, "reviewer": "User 1", "note": "Add a demo link.", "audit": "No demo on the first ship." }
+  ]
+}`;
+
+export const decideArguments = `{
+  "id": "SUBMISSION_ID",
+  "decision": "approved",
+  "noteToMaker": "Nice work, approved.",
+  "auditNote": "Description of project 12, what was tested, the evidence read and why the hours are fair...",
+  "technicalFeatures": "Description of the features behind the hours.",
+  "deflateSeconds": 1800,
+  "deflationReason": "Time logged while writing the README.",
+  "checklist": [true, true],
+  "fields": { "quality": "Great" },
+  "fixChecks": ["REVIEW_ID"],
+  "ingestVersion": 3
+}`;
+
+export const decideReply = `{
+  "id": "SUBMISSION_ID",
+  "decision": "approved",
+  "outcome": "final",
+  "approvedSeconds": 19800
+}`;

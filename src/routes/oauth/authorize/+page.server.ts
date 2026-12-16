@@ -105,6 +105,7 @@ export const actions: Actions = {
 			clientId: client.id,
 			parentTokenId: context.tokenId,
 			canWrite: context.canWrite,
+			canReview: context.canReview,
 			programIds: context.programIds,
 			codeChallenge: params.code_challenge,
 			redirectUri: params.redirect_uri

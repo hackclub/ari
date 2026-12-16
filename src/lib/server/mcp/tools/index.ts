@@ -11,6 +11,8 @@ import { listReviews, reviewerStats } from './reviews';
 import { getUser, listUsers, whoami } from './members';
 import { addMember, removeMember, setOrgPermissions } from './memberWrites';
 import { requeueSubmission } from './requeue';
+import { getReviewForm } from './reviewForm';
+import { claimSubmissionTool, decideSubmission, releaseSubmission } from './reviewWrites';
 import { createProgramTool, updateProgramTool } from './programWrites';
 import {
 	getProgramSettings,
@@ -22,7 +24,7 @@ import {
 } from './programSettings';
 import { hasOrgPermission } from '$lib/server/authz';
 import type { McpContext } from '../auth';
-import type { Tool } from './shared';
+import { missingScope, type Tool } from './shared';
 
 export type { Tool, ToolSpec } from './shared';
 
@@ -42,6 +44,10 @@ const tools: Tool[] = [
 	findMaker,
 	reviewerStats,
 	getProgramSettings,
+	getReviewForm,
+	claimSubmissionTool,
+	releaseSubmission,
+	decideSubmission,
 	addMember,
 	removeMember,
 	setOrgPermissions,
@@ -66,7 +72,7 @@ const seesPrivateTools = (context: McpContext) =>
 
 export function toolsFor(context: McpContext): Tool[] {
 	return [...tools, ...(seesPrivateTools(context) ? privateTools : [])].filter(
-		(tool) => context.canWrite || !tool.write
+		(tool) => !missingScope(tool, context)
 	);
 }
 

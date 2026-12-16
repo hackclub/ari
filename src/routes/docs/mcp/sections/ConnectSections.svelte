@@ -12,25 +12,26 @@
 
 <DocSection id="overview" title="Overview">
 	<p class="docProse">
-		Ari has an MCP server at <code>{endpoint}</code>. It reads programs, ships and reviews, and with
-		a read-write token it can also set programs up: create one, change any of its settings, manage
-		its organizers and review tools, upload its images, and issue its webhook signing secrets. Use
-		it from an MCP client such as Claude Code, or from a script over plain HTTP, either as JSON-RPC
-		or as one REST route per tool with an OpenAPI description.
+		Ari has an MCP server at <code>{endpoint}</code>. It reads programs, ships and reviews. A token
+		with the review scope can also review ships, and one with the manage scope can set programs up:
+		create one, change any of its settings, manage its organizers and review tools, upload its
+		images, and issue its webhook signing secrets. Use it from an MCP client such as Claude Code, or
+		from a script over plain HTTP, either as JSON-RPC or as one REST route per tool with an OpenAPI
+		description.
 	</p>
 	<p class="docProse">
-		Writes go through the same code as the settings pages, so the same checks apply and every change
-		lands in the program's activity log under the token owner's name.
+		Writes go through the same code as the review screen and the settings pages, so the same checks
+		apply and every change lands in the program's activity log under the token owner's name.
 	</p>
 </DocSection>
 
 <DocSection id="connecting" title="Tokens and connecting">
 	<p class="docProse">
 		Anyone can create a token: open the menu under your avatar and pick <code>MCP</code>. Give it a
-		label, pick when it expires (never, 30 days, 90 days or 1 year), and switch on
-		<code>Read-write</code> if it should be able to change anything. You can also limit it to some
-		of your programs. The token starts with <code>ari_mcp_</code> and is shown once, so copy it right
-		away. Ari keeps only a hash.
+		label, pick when it expires (never, 30 days, 90 days or 1 year), and choose its scopes:
+		<code>Review</code> to claim and decide ships, <code>Manage</code> to change program setup. With
+		both off it can only read. You can also limit it to some of your programs. The token starts with
+		<code>ari_mcp_</code> and is shown once, so copy it right away. Ari keeps only a hash.
 	</p>
 	<p class="docProse">
 		A token acts as you. It sees and changes exactly what you can in the app, and Ari reads your
@@ -48,8 +49,9 @@
 	<CodeBlock title="Reply" code={callReply} />
 	<Note>
 		<p>
-			A read-only token does not see the write tools in <code>tools/list</code>, and calling one
-			anyway fails with <code>This token is read-only.</code>
+			A token does not see the tools outside its scopes in <code>tools/list</code>, and calling one
+			anyway fails with a message naming the scope it needs, such as
+			<code>This token cannot review.</code>
 		</p>
 	</Note>
 </DocSection>
@@ -80,14 +82,14 @@
 	<CodeBlock title="cURL" tone="green" code={restCall(origin)} />
 	<p class="docProse">
 		A refused call answers <code>400</code> with <code>&lbrace;"error": "..."&rbrace;</code> and
-		saves nothing. A missing or rejected token is <code>401</code>, a write tool called with a
-		read-only token is <code>403</code>, and an unknown tool name is <code>404</code>.
+		saves nothing. A missing or rejected token is <code>401</code>, a tool outside the token's
+		scopes is <code>403</code>, and an unknown tool name is <code>404</code>.
 	</p>
 	<p class="docProse">
 		<code>/api/openapi.json</code> describes these routes as OpenAPI 3.1, built from the tool
 		definitions, so it always matches the server. It is public: anyone can fetch it without a token,
-		and it lists every tool, tagged <code>read</code> or <code>write</code>. Calling a tool still
-		needs a token.
+		and it lists every tool, tagged <code>read</code>, <code>review</code> or <code>write</code>.
+		Calling a tool still needs a token.
 	</p>
 	<CodeBlock title="cURL" code={openApiCall(origin)} />
 </DocSection>

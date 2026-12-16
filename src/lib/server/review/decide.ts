@@ -73,7 +73,8 @@ export async function decideShip(
 	user: App.SessionUser,
 	programId: string,
 	submissionId: string,
-	form: FormData
+	form: FormData,
+	options: { via?: 'mcp' } = {}
 ): Promise<ActionOutcome<DecisionResult>> {
 	const ship = await db.submission.findFirst({
 		where: { id: submissionId, programId },
@@ -227,6 +228,7 @@ export async function decideShip(
 						: `${decisionVerb[decision]} ${ship.title}`,
 				meta: {
 					decision,
+					...(options.via ? { via: options.via } : {}),
 					...(parked ? { fraudReview: 'pending' } : hold ? { secondPass: 'pending' } : {}),
 					...decisionMeta(preview.settlement.approvedSeconds, preview.settlement.breakdown),
 					title: ship.title,

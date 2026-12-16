@@ -263,6 +263,7 @@ describe('read tools', () => {
 			],
 			token: `${prefix} false`,
 			canWrite: false,
+			canReview: false,
 			programIds: []
 		});
 	});

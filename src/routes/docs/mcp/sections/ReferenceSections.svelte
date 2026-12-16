@@ -3,7 +3,7 @@
 	import DocSection from '$lib/components/docs/DocSection.svelte';
 	import RowList from '$lib/components/docs/RowList.svelte';
 	import { errorReply } from '../examples';
-	import { readTools, writeTools } from '../toolRows';
+	import { readTools, reviewTools, writeTools } from '../toolRows';
 </script>
 
 <DocSection id="tools" title="Tool reference">
@@ -12,7 +12,9 @@
 		token:
 	</p>
 	<RowList rows={readTools} />
-	<p class="docProse">These need a read-write token:</p>
+	<p class="docProse">These need a token with <code>Review</code> switched on:</p>
+	<RowList rows={reviewTools} />
+	<p class="docProse">These need a token with <code>Manage</code> switched on:</p>
 	<RowList rows={writeTools} />
 </DocSection>
 

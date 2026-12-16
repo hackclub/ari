@@ -10,16 +10,29 @@ export interface ToolSpec {
 export interface Tool {
 	spec: ToolSpec;
 	write?: boolean;
+	review?: boolean;
 	handler: (args: Record<string, unknown>, context: McpContext) => Promise<unknown>;
 }
 
+export function missingScope(
+	tool: Pick<Tool, 'write' | 'review'>,
+	context: Pick<McpContext, 'canWrite' | 'canReview'>
+): string | null {
+	if (tool.write && !context.canWrite)
+		return 'This token cannot manage programs. Mint a token with Manage switched on to use this tool.';
+	if (tool.review && !context.canReview)
+		return 'This token cannot review. Mint a token with Review switched on to claim or decide ships.';
+	return null;
+}
+
 export function requireWrite(context: McpContext): void {
-	if (!context.canWrite) {
-		throw new ToolRefusal(
-			403,
-			'This token is read-only. Mint a read-write token to use write tools.'
-		);
-	}
+	const refusal = missingScope({ write: true }, context);
+	if (refusal) throw new ToolRefusal(403, refusal);
+}
+
+export function requireReview(context: McpContext): void {
+	const refusal = missingScope({ review: true }, context);
+	if (refusal) throw new ToolRefusal(403, refusal);
 }
 
 export class ToolRefusal extends Error {

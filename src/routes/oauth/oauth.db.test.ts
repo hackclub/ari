@@ -274,6 +274,7 @@ describe('token exchange', () => {
 			clientId,
 			parentTokenId: adminTokenId,
 			canWrite: false,
+			canReview: false,
 			programIds: [],
 			codeChallenge: '',
 			redirectUri
@@ -284,7 +285,10 @@ describe('token exchange', () => {
 
 	test('mints a token derived from the pasted one, capped at its expiry', async () => {
 		const parentExpiry = new Date(Date.now() + 86400000); // 1 day: 24 * 60 * 60 * 1000
-		const parentToken = await mintToken(adminId, true, { expiresAt: parentExpiry });
+		const parentToken = await mintToken(adminId, true, {
+			expiresAt: parentExpiry,
+			canReview: true
+		});
 		const parentId = await tokenIdOf(parentToken);
 		const { verifier, challenge } = pkcePair();
 		const code = await issueCode(authorizeParams({ code_challenge: challenge }), parentToken);
@@ -297,6 +301,7 @@ describe('token exchange', () => {
 		});
 		expect(minted.parentTokenId).toBe(parentId);
 		expect(minted.canWrite).toBe(true);
+		expect(minted.canReview).toBe(true);
 		expect(minted.expiresAt?.getTime()).toBe(parentExpiry.getTime());
 		expect((await validateMcpToken(String(result.body.access_token)))?.user.id).toBe(adminId);
 	});

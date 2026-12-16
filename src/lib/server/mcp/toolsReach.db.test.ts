@@ -35,6 +35,15 @@ const attempts: Record<string, Record<string, unknown>> = {
 	find_maker: { email: makerEmail },
 	list_reviews: {},
 	reviewer_stats: { email: adminEmail },
+	get_review_form: { id: pendingShipId },
+	claim_submission: { id: pendingShipId },
+	release_submission: { id: pendingShipId },
+	decide_submission: {
+		id: pendingShipId,
+		decision: 'rejected',
+		noteToMaker: 'out of reach',
+		auditNote: 'out of reach'
+	},
 	list_users: {},
 	get_user: { email: adminEmail },
 	add_member: { program: programId, email: inviteEmail },
@@ -83,6 +92,7 @@ const snapshot = async () =>
 			db.outboundEndpoint.findMany({ where: { programId } }),
 			db.snippet.findMany({ where: { programId } }),
 			db.submission.findMany({ where: { programId }, orderBy: { id: 'asc' } }),
+			db.review.findMany({ where: { submission: { programId } }, orderBy: { id: 'asc' } }),
 			db.program.count({ where: { name: `${prefix} new` } }),
 			db.user.findMany({ where: { id: { in: [adminId, outsiderId] } }, orderBy: { id: 'asc' } })
 		])
@@ -94,7 +104,7 @@ beforeAll(async () => {
 		data: { id: otherProgramId, name: `${prefix} other`, color: '#338eda', accepts: ['commits'] }
 	});
 	const contextOf = async (userId: string, programIds: string[]) =>
-		(await validateMcpToken(await mintToken(userId, true, { programIds })))!;
+		(await validateMcpToken(await mintToken(userId, true, { programIds, canReview: true })))!;
 	callers = [
 		['a token whose owner cannot open the program', await contextOf(outsiderId, [])],
 		['an org admin token limited to another program', await contextOf(adminId, [otherProgramId])]

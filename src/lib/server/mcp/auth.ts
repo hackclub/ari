@@ -29,6 +29,7 @@ export interface McpContext {
 	tokenId: string;
 	tokenLabel: string;
 	canWrite: boolean;
+	canReview: boolean;
 	// empty: every program the owner can reach
 	programIds: string[];
 }
@@ -63,7 +64,12 @@ export async function validateMcpToken(raw: string): Promise<McpContext | null> 
 		mlog('auth', 'reject: nda not signed', { user: token.user.email, token: token.label });
 		return null;
 	}
-	mlog('auth', 'ok', { user: token.user.email, token: token.label, canWrite: token.canWrite });
+	mlog('auth', 'ok', {
+		user: token.user.email,
+		token: token.label,
+		canWrite: token.canWrite,
+		canReview: token.canReview
+	});
 
 	// 1 minute: 60 * 1000
 	if (!token.lastUsedAt || Date.now() - token.lastUsedAt.getTime() > 60000) {
@@ -77,6 +83,7 @@ export async function validateMcpToken(raw: string): Promise<McpContext | null> 
 		tokenId: token.id,
 		tokenLabel: token.label,
 		canWrite: token.canWrite,
+		canReview: token.canReview,
 		programIds: token.programIds,
 		user: {
 			id: user.id,

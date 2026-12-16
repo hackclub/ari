@@ -147,7 +147,7 @@ export interface McpCaller {
 
 export interface McpToolLike {
 	spec: { name: string; description: string; inputSchema: Record<string, unknown> };
-	// write tools are only listed for, and callable by, read-write tokens
+	// write tools are only listed for, and callable by, tokens with the manage scope
 	write?: boolean;
 	handler: (args: Record<string, unknown>, caller: McpCaller) => Promise<unknown>;
 }

@@ -52,6 +52,7 @@ model McpAuthCode {
   /// The token pasted on the consent page; the minted token inherits its expiry and lineage.
   parentTokenId String?
   canWrite      Boolean        @default(false)
+  canReview     Boolean        @default(false)
   programIds    String[]       @default([])
   codeChallenge String
   redirectUri   String
@@ -92,8 +93,11 @@ model McpToken {
   /// Human label so an admin can tell tokens apart in the Admin → MCP list.
   label         String
   last4         String
-  /// Read-only by default. When true, the token may call the write tools.
+  /// Read-only by default. When true, the token may call the tools that manage programs:
+  /// settings, review tools, members and signing secrets.
   canWrite      Boolean       @default(false)
+  /// When true, the token may claim ships and record review decisions as its owner.
+  canReview     Boolean       @default(false)
   /// Programs the token is narrowed to. Empty = every program its owner can reach;
   /// a narrowed token also cannot use org-wide tools.
   programIds    String[]      @default([])

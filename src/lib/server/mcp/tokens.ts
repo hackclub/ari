@@ -55,6 +55,7 @@ export async function tokenRows(where: Prisma.McpTokenWhereInput) {
 		ownerEmail: token.user.email,
 		ownerColor: token.user.avatarColor,
 		canWrite: token.canWrite,
+		canReview: token.canReview,
 		programs: token.programIds.map((id) => names.get(id) ?? id),
 		state: tokenState(token),
 		created: ago(token.createdAt),
@@ -78,6 +79,7 @@ export async function mintToken(
 		return { ok: false, status: 400, error: 'Expiry must be a positive number of days.' };
 	}
 	const canWrite = form.get('canWrite') === 'on';
+	const canReview = form.get('canReview') === 'on';
 
 	const requested = [...new Set(form.getAll('programIds').map(String).filter(Boolean))];
 	const pickable = new Set((await pickablePrograms(actor)).map((program) => program.id));
@@ -100,6 +102,7 @@ export async function mintToken(
 			last4,
 			expiresAt,
 			canWrite,
+			canReview,
 			programIds: requested
 		}
 	});

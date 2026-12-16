@@ -4,7 +4,13 @@ import { db } from '$lib/server/db';
 import { validateMcpToken, type McpContext } from './auth';
 import { dispatch } from './server';
 import { mcpTools, toolsFor } from './tools';
-import { callTool, mcpFixture, readToolNames, writeToolNames } from './toolsTestFixture';
+import {
+	callTool,
+	mcpFixture,
+	readToolNames,
+	reviewToolNames,
+	writeToolNames
+} from './toolsTestFixture';
 
 const fixture = mcpFixture('mcpAccessTest');
 const {
@@ -21,6 +27,8 @@ const {
 
 let readContext: McpContext;
 let writeContext: McpContext;
+let reviewContext: McpContext;
+let fullContext: McpContext;
 let outsiderToken: string;
 const call = <Result = unknown>(
 	name: string,
@@ -36,6 +44,8 @@ beforeAll(async () => {
 	await fixture.create();
 	readContext = await fixture.contextFor(false);
 	writeContext = await fixture.contextFor(true);
+	reviewContext = (await validateMcpToken(await mintToken(adminId, false, { canReview: true })))!;
+	fullContext = (await validateMcpToken(await mintToken(adminId, true, { canReview: true })))!;
 	outsiderToken = await mintToken(outsiderId, false);
 });
 
@@ -81,25 +91,36 @@ describe('token rules', () => {
 
 describe('tool catalogue', () => {
 	const privateNames = privateProvider.mcpTools().map((tool) => tool.spec.name);
-	const publicSpecs = (canWrite: boolean) =>
-		toolsFor(canWrite ? writeContext : readContext)
+	const publicSpecs = (context: McpContext) =>
+		toolsFor(context)
 			.map((tool) => tool.spec)
 			.filter((spec) => !privateNames.includes(spec.name));
+	const publicNames = (context: McpContext) => publicSpecs(context).map((spec) => spec.name);
 
-	test('names and order are the wire contract, and write tools need a read-write token', () => {
-		expect(publicSpecs(false).map((spec) => spec.name)).toEqual(readToolNames);
-		expect(publicSpecs(true).map((spec) => spec.name)).toEqual([
+	test('names and order are the wire contract, and each scope adds only its own tools', () => {
+		expect(publicNames(readContext)).toEqual(readToolNames);
+		expect(publicNames(writeContext)).toEqual([...readToolNames, ...writeToolNames]);
+		expect(publicNames(reviewContext)).toEqual([...readToolNames, ...reviewToolNames]);
+		expect(publicNames(fullContext)).toEqual([
 			...readToolNames,
+			...reviewToolNames,
 			...writeToolNames
 		]);
-		for (const name of readToolNames) expect(mcpTools[name].write).toBeUndefined();
+		for (const name of readToolNames) {
+			expect(mcpTools[name].write).toBeUndefined();
+			expect(mcpTools[name].review).toBeUndefined();
+		}
+		for (const name of reviewToolNames) {
+			expect(mcpTools[name].review).toBe(true);
+			expect(mcpTools[name].write).toBeUndefined();
+		}
 		for (const name of writeToolNames) expect(mcpTools[name].write).toBe(true);
 	});
 
 	test('flag tools and detection prose are left to the private provider', () => {
 		expect([...readToolNames, ...writeToolNames]).not.toContain('list_flags');
 		expect([...readToolNames, ...writeToolNames]).not.toContain('dismiss_flag');
-		const prose = JSON.stringify(publicSpecs(true));
+		const prose = JSON.stringify(publicSpecs(fullContext));
 		for (const kind of ['DOUBLE_DIP', 'PLAGIARISM', 'PHANTOM_FILES', 'MARATHON_SESSION']) {
 			expect(prose).not.toContain(kind);
 		}
@@ -107,7 +128,8 @@ describe('tool catalogue', () => {
 });
 
 describe('write tools', () => {
-	const readOnlyMessage = 'This token is read-only. Mint a read-write token to use write tools.';
+	const manageRefusal =
+		'This token cannot manage programs. Mint a token with Manage switched on to use this tool.';
 
 	test('a read-only token cannot run any write tool, directly or over json-rpc', async () => {
 		const attempts: Record<string, Record<string, unknown>> = {
@@ -133,7 +155,7 @@ describe('write tools', () => {
 			roll_outbound_secret: { program: programId }
 		};
 		for (const name of writeToolNames) {
-			expect(call(name, attempts[name])).rejects.toThrow(readOnlyMessage);
+			expect(call(name, attempts[name])).rejects.toThrow(manageRefusal);
 			expect(
 				await dispatch(
 					{
@@ -147,7 +169,7 @@ describe('write tools', () => {
 			).toEqual({
 				jsonrpc: '2.0',
 				id: 1,
-				result: { content: [{ type: 'text', text: `Error: ${readOnlyMessage}` }], isError: true }
+				result: { content: [{ type: 'text', text: `Error: ${manageRefusal}` }], isError: true }
 			});
 		}
 		expect(await db.invite.count({ where: { programId } })).toBe(0);

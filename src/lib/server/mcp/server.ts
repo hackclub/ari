@@ -48,14 +48,18 @@ export async function dispatch(
 				capabilities: { tools: { listChanged: false } },
 				serverInfo,
 				instructions:
-					'Access to ari, Hack Club’s ship-review platform, as the token’s owner: every tool sees and does only what that person can in the app. Start with whoami and list_programs, then program_stats / list_submissions / get_submission. Read-write tokens can also change what their owner may change, such as program settings, review tools, members and signing secrets.'
+					'Access to ari, Hack Club’s ship-review platform, as the token’s owner: every tool sees and does only what that person can in the app. Start with whoami and list_programs, then program_stats / list_submissions / get_submission. Tokens with the review scope can claim ships and record decisions through the same checks as the review screen (get_review_form, claim_submission, decide_submission). Tokens with the manage scope can also change what their owner may change, such as program settings, review tools, members and signing secrets.'
 			});
 		}
 		case 'ping':
 			return succeed(id, {});
 		case 'tools/list': {
 			const specs = toolsFor(context).map((tool) => tool.spec);
-			mlog('rpc', 'tools/list', { count: specs.length, canWrite: context.canWrite });
+			mlog('rpc', 'tools/list', {
+				count: specs.length,
+				canWrite: context.canWrite,
+				canReview: context.canReview
+			});
 			return succeed(id, { tools: specs });
 		}
 		case 'tools/call': {

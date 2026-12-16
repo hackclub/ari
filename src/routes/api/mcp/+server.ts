@@ -35,6 +35,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	mlog('api', 'authed', {
 		user: context.user.email,
 		canWrite: context.canWrite,
+		canReview: context.canReview,
 		token: context.tokenLabel
 	});
 

@@ -22,6 +22,7 @@
 	let label = $state('');
 	let days = $state('');
 	let canWrite = $state(false);
+	let canReview = $state(false);
 	let reach = $state<'all' | 'some'>('all');
 	let picked = $state<string[]>([]);
 	let minting = $state(false);
@@ -41,6 +42,7 @@
 				label: label.trim(),
 				days,
 				canWrite: canWrite ? 'on' : null,
+				canReview: canReview ? 'on' : null,
 				programIds: limited ? picked : []
 			},
 			{ errorToast: true, fallbackMessage: 'Could not create the token' }
@@ -51,6 +53,7 @@
 		label = '';
 		days = '';
 		canWrite = false;
+		canReview = false;
 		reach = 'all';
 		picked = [];
 		onMinted({ token: result.data.token, label: result.data.label });
@@ -84,10 +87,18 @@
 			bind:value={days}
 		/>
 		<Toggle
-			label="Read-write"
-			description="Allow write tools: change what you can change, such as program settings, review tools, members and signing secrets. Off means read-only."
+			label="Review"
+			description="Claim ships and record decisions as you, through the same checks as the review screen."
+			bind:checked={canReview}
+		/>
+		<Toggle
+			label="Manage"
+			description="Change what you can change, such as program settings, review tools, members and signing secrets."
 			bind:checked={canWrite}
 		/>
+		{#if !canReview && !canWrite}
+			<p class="hint">With both off the token can only read.</p>
+		{/if}
 		<SegmentedControl
 			label="Programs"
 			bind:value={reach}

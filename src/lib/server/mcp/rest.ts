@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { bearerToken, validateMcpToken, type McpContext } from './auth';
 import { mlog, tail4 } from './log';
 import { toolFor } from './tools';
-import { toolError } from './tools/shared';
+import { missingScope, toolError } from './tools/shared';
 
 const refuse = (status: number, error: string) => json({ error }, { status });
 
@@ -35,9 +35,8 @@ export async function callToolOverRest(name: string, request: Request): Promise<
 	if (context instanceof Response) return context;
 	const tool = toolFor(name, context);
 	if (!tool) return refuse(404, `Unknown tool: ${name}`);
-	if (tool.write && !context.canWrite) {
-		return refuse(403, 'This token is read-only. Mint a read-write token to use write tools.');
-	}
+	const scopeRefusal = missingScope(tool, context);
+	if (scopeRefusal) return refuse(403, scopeRefusal);
 	const args = await argumentsOf(request);
 	if (!args) return refuse(400, 'The body must be a JSON object of tool arguments.');
 

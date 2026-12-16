@@ -205,8 +205,10 @@ export const readToolNames = [
 	'submission_evidence',
 	'find_maker',
 	'reviewer_stats',
-	'get_program_settings'
+	'get_program_settings',
+	'get_review_form'
 ];
+export const reviewToolNames = ['claim_submission', 'release_submission', 'decide_submission'];
 export const writeToolNames = [
 	'add_member',
 	'remove_member',

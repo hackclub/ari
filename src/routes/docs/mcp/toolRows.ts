@@ -4,7 +4,8 @@ export const readTools: DocRow[] = [
 	{
 		name: 'whoami',
 		mono: true,
-		description: 'The user behind the token, the token label and whether it can write.'
+		description:
+			'The user behind the token, the token label, and whether it can manage programs (`canWrite`) and review (`canReview`).'
 	},
 	{
 		name: 'list_programs',
@@ -38,6 +39,12 @@ export const readTools: DocRow[] = [
 		name: 'get_submission',
 		mono: true,
 		description: 'One ship in full: makers, verified time, flags, evidence counts and decisions.'
+	},
+	{
+		name: 'get_review_form',
+		mono: true,
+		description:
+			'What a decision on a ship needs: the checklist in order, the custom fields, the change request to confirm, the note rules, the `ingestVersion` and who holds the claim.'
 	},
 	{
 		name: 'search_submissions',
@@ -74,6 +81,25 @@ export const readTools: DocRow[] = [
 		mono: true,
 		description:
 			'One reviewer or organizer: permissions, memberships, review count and recent decisions.'
+	}
+];
+
+export const reviewTools: DocRow[] = [
+	{
+		name: 'claim_submission',
+		mono: true,
+		description: 'Claim a pending ship for 30 minutes, as opening it on the review screen does.'
+	},
+	{
+		name: 'release_submission',
+		mono: true,
+		description: 'Let go of a claimed ship without deciding it.'
+	},
+	{
+		name: 'decide_submission',
+		mono: true,
+		description:
+			'Approve, request changes or reject, with the notes, checklist, fields, fix confirmations and deflation the review screen takes.'
 	}
 ];
 
@@ -147,7 +173,12 @@ export const accessRows: DocRow[] = [
 	{
 		name: 'Programs and ships',
 		description:
-			'`list_programs`, `program_stats`, `list_submissions`, `get_submission`, `search_submissions`, `submission_evidence`, `find_maker`: any program you can open, ships as above.'
+			'`list_programs`, `program_stats`, `list_submissions`, `get_submission`, `get_review_form`, `search_submissions`, `submission_evidence`, `find_maker`: any program you can open, ships as above.'
+	},
+	{
+		name: 'Reviewing',
+		description:
+			'`claim_submission`, `release_submission`, `decide_submission`: programs you review, ships in your tracks, never your own when the program forbids it.'
 	},
 	{
 		name: 'MANAGE_SETTINGS',

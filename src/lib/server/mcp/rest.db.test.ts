@@ -3,10 +3,10 @@ import { privateProvider } from '$private';
 import { db } from '$lib/server/db';
 import { buildOpenApi } from './openapi';
 import { callToolOverRest } from './rest';
-import { mcpFixture, readToolNames, writeToolNames } from './toolsTestFixture';
+import { mcpFixture, readToolNames, reviewToolNames, writeToolNames } from './toolsTestFixture';
 
 const fixture = mcpFixture('mcpRestTest');
-const { adminId, outsiderId, programId, mintToken } = fixture;
+const { adminId, outsiderId, programId, pendingShipId, mintToken } = fixture;
 
 let readToken: string;
 let writeToken: string;
@@ -87,6 +87,20 @@ describe('rest tool calls', () => {
 		);
 	});
 
+	test('a review tool with a token without the review scope is a 403 and claims nothing', async () => {
+		for (const token of [readToken, writeToken]) {
+			const response = await post('claim_submission', token, JSON.stringify({ id: pendingShipId }));
+			expect(response.status).toBe(403);
+			expect(await response.json()).toEqual({
+				error:
+					'This token cannot review. Mint a token with Review switched on to claim or decide ships.'
+			});
+		}
+		expect(
+			(await db.submission.findUniqueOrThrow({ where: { id: pendingShipId } })).claimedById
+		).toBeNull();
+	});
+
 	test('an unknown tool is a 404, and a body that is not an object is a 400', async () => {
 		expect((await post('drop_everything', writeToken)).status).toBe(404);
 		expect((await post('toString', writeToken)).status).toBe(404);
@@ -123,9 +137,11 @@ describe('openapi document', () => {
 	const privateNames = privateProvider.mcpTools().map((tool) => tool.spec.name);
 	const document = buildOpenApi('http://localhost');
 
-	test('lists one path per public tool, read and write, in catalogue order', () => {
+	test('lists one path per public tool, read, review and write, in catalogue order', () => {
 		expect(Object.keys(document.paths)).toEqual(
-			[...readToolNames, ...writeToolNames].map((name) => `/api/admin/tools/${name}`)
+			[...readToolNames, ...reviewToolNames, ...writeToolNames].map(
+				(name) => `/api/admin/tools/${name}`
+			)
 		);
 	});
 
@@ -143,6 +159,7 @@ describe('openapi document', () => {
 			required: ['name', 'trackingStartsAt', 'reviewersChannel']
 		});
 		expect(document.paths['/api/admin/tools/whoami'].post.tags).toEqual(['read']);
+		expect(document.paths['/api/admin/tools/decide_submission'].post.tags).toEqual(['review']);
 		expect(document.servers).toEqual([{ url: 'http://localhost' }]);
 	});
 });

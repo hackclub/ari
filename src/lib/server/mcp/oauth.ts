@@ -48,6 +48,7 @@ export interface AuthCodeData {
 	clientId: string;
 	parentTokenId: string | null;
 	canWrite: boolean;
+	canReview: boolean;
 	programIds: string[];
 	codeChallenge: string;
 	redirectUri: string;
@@ -62,6 +63,7 @@ export async function issueAuthCode(data: AuthCodeData): Promise<string> {
 			clientId: data.clientId,
 			parentTokenId: data.parentTokenId,
 			canWrite: data.canWrite,
+			canReview: data.canReview,
 			programIds: data.programIds,
 			codeChallenge: data.codeChallenge,
 			redirectUri: data.redirectUri,
@@ -73,6 +75,7 @@ export async function issueAuthCode(data: AuthCodeData): Promise<string> {
 		userId: data.userId,
 		clientId: data.clientId,
 		canWrite: data.canWrite,
+		canReview: data.canReview,
 		redirectUri: data.redirectUri,
 		hasChallenge: !!data.codeChallenge
 	});
@@ -97,6 +100,7 @@ export async function consumeAuthCode(code: string): Promise<AuthCodeData | null
 		clientId: row.clientId,
 		parentTokenId: row.parentTokenId,
 		canWrite: row.canWrite,
+		canReview: row.canReview,
 		programIds: row.programIds,
 		codeChallenge: row.codeChallenge,
 		redirectUri: row.redirectUri

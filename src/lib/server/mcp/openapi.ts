@@ -23,7 +23,7 @@ export function buildOpenApi(origin: string) {
 			{
 				post: {
 					operationId: tool.spec.name,
-					tags: [tool.write ? 'write' : 'read'],
+					tags: [tool.write ? 'write' : tool.review ? 'review' : 'read'],
 					description: tool.spec.description,
 					requestBody: {
 						required: true,
@@ -39,7 +39,7 @@ export function buildOpenApi(origin: string) {
 							'The bearer token is missing, revoked, expired or not an admin token.'
 						),
 						'403': errorResponse(
-							'A write tool was called with a read-only token, or the owner lacks a permission the tool needs.'
+							'The token lacks the scope the tool needs (manage for write tools, review for review tools), or the owner lacks a permission the tool needs.'
 						),
 						'404': errorResponse('There is no tool by that name.')
 					}
@@ -53,13 +53,14 @@ export function buildOpenApi(origin: string) {
 			title: 'Ari admin API',
 			version: serverInfo.version,
 			description:
-				'The tools of the Ari MCP server as plain HTTP. Send the tool arguments as the JSON body; the reply is the tool result. Every call needs a token, which any user can create on their MCP page. A token acts as its owner: each tool sees and changes only what that person can in the app, and the write tools need a read-write token.'
+				'The tools of the Ari MCP server as plain HTTP. Send the tool arguments as the JSON body; the reply is the tool result. Every call needs a token, which any user can create on their MCP page. A token acts as its owner: each tool sees and changes only what that person can in the app. The review tools need a token with the review scope, and the write tools one with the manage scope.'
 		},
 		servers: [{ url: origin }],
 		security: [{ bearerAuth: [] }],
 		tags: [
 			{ name: 'read', description: 'Any token.' },
-			{ name: 'write', description: 'Read-write tokens only.' }
+			{ name: 'review', description: 'Tokens with the review scope only.' },
+			{ name: 'write', description: 'Tokens with the manage scope only.' }
 		],
 		components: {
 			securitySchemes: {

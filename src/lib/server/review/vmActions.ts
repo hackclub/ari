@@ -4,7 +4,14 @@ import { canActOnSubmission } from '$lib/server/claims';
 import { encrypt } from '$lib/server/crypto';
 import { db } from '$lib/server/db';
 import { createVm, deleteVm, isVmType, rdpUri, teardownVms, vmConfigured } from '$lib/server/vm';
-import { assertAccess, assertCanAct, done, lockedRefusal, refuse } from '$lib/server/review/guards';
+import {
+	assertAccess,
+	assertCanAct,
+	done,
+	lockedRefusal,
+	reauthRefusal,
+	refuse
+} from '$lib/server/review/guards';
 
 export async function launchVm(
 	user: App.SessionUser,
@@ -31,6 +38,11 @@ export async function launchVm(
 	if (ship.status !== 'pending' && ship.status !== 'secondpass')
 		return refuse(400, 'shipClosed', 'This ship is already reviewed. VMs are for ships in review.');
 	if (!(await canActOnSubmission(submissionId, user.id))) return lockedRefusal();
+	// a vm on an open ship is reviewing it, so it needs the step-up a claim does
+	if (ship.status === 'pending') {
+		const reauth = await reauthRefusal(user, programId, submissionId);
+		if (reauth.refusal) return reauth.refusal;
+	}
 
 	const ownVm = { submissionId_reviewerId: { submissionId, reviewerId: user.id } };
 	const existing = await db.reviewerVm.findUnique({ where: ownVm, select: { vmid: true } });

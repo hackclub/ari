@@ -18,6 +18,8 @@
 	const RailExtras = privateProvider.slots.reviewRailExtras;
 	const shipRef = $derived({ submissionId: context.ship.id, programId: context.programId });
 
+	// the server left these blank, and drawn empty they would read as skipped by the reviewer
+	const restricted = $derived(context.recorded?.restricted ?? false);
 	const hasChecklist = $derived(context.data.checklist.length + context.data.fixes.length > 0);
 
 	// a wizard step that leaves takes the focused control with it. a keyboard user lands on the
@@ -71,14 +73,16 @@
 		<HoursSummary />
 		<CollaboratorPanel />
 		{#if RailExtras}<RailExtras ship={shipRef} />{/if}
-		{#if wizard.shows('checklist') && hasChecklist}
-			<ChecklistSection />
-		{/if}
-		{#if wizard.shows('notes')}
-			<NotesSection />
-		{/if}
-		{#if wizard.shows('fields') && context.data.customFields.length}
-			<CustomFieldsSection />
+		{#if !restricted}
+			{#if wizard.shows('checklist') && hasChecklist}
+				<ChecklistSection />
+			{/if}
+			{#if wizard.shows('notes')}
+				<NotesSection />
+			{/if}
+			{#if wizard.shows('fields') && context.data.customFields.length}
+				<CustomFieldsSection />
+			{/if}
 		{/if}
 	</div>
 	<div class="footer" data-review-region="railFooter">

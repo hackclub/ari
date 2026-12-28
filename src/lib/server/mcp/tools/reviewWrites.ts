@@ -39,7 +39,7 @@ export const claimSubmissionTool: Tool = {
 	handler: async (args, context) => {
 		requireReview(context);
 		const ship = await viewableShip(context, args.id);
-		settled(await claimShip(context.user, ship.programId, ship.id));
+		settled(await claimShip(context.user, ship.programId, ship.id, { via: 'mcp' }));
 		return {
 			claimed: true,
 			id: ship.id,

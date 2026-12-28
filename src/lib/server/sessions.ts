@@ -194,6 +194,26 @@ export async function getReviewerSessions(
 	);
 }
 
+export function sessionsWithin(
+	sessions: ReviewSession[],
+	submissionIds: ReadonlySet<string>
+): ReviewSession[] {
+	return sessions.flatMap((session) => {
+		const reviews = session.reviews.filter((review) => submissionIds.has(review.submissionId));
+		const last = reviews.at(-1);
+		if (!last) return [];
+		return {
+			startedAt: reviews[0].openedAt,
+			endedAt: last.endedAt,
+			totalMs: reviews.reduce((sum, review) => sum + review.durationMs, 0),
+			reviewCount: reviews.length,
+			reason: last.reason,
+			live: last.live,
+			reviews
+		};
+	});
+}
+
 export interface WireReview {
 	submissionId: string;
 	title: string;

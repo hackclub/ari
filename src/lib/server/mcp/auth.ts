@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { sessionMemberships } from '$lib/server/authz';
 import { db } from '$lib/server/db';
 import { mlog, tail4 } from '$lib/server/mcp/log';
+import { lineageRevoked } from '$lib/server/mcp/tokenLineage';
 import { ndaBlocks, ndaEnforced } from '$lib/server/nda';
 import { ndaStatus } from '$lib/server/ndaGate';
 
@@ -43,13 +45,15 @@ export async function validateMcpToken(raw: string): Promise<McpContext | null> 
 
 	const token = await db.mcpToken.findUnique({
 		where: { tokenHash: sha256(raw) },
-		include: { user: { include: { memberships: { include: { program: true } } } } }
+		include: {
+			user: { include: { memberships: { include: { program: { select: { status: true } } } } } }
+		}
 	});
 	if (!token) {
 		mlog('auth', 'reject: token not found', { bearer: tail4(raw) });
 		return null;
 	}
-	if (token.revokedAt) {
+	if (token.revokedAt || (token.parentTokenId && (await lineageRevoked(token.id)))) {
 		mlog('auth', 'reject: revoked', { token: token.label, last4: tail4(raw) });
 		return null;
 	}
@@ -93,12 +97,7 @@ export async function validateMcpToken(raw: string): Promise<McpContext | null> 
 			avatarColor: user.avatarColor,
 			slackId: user.slackId,
 			orgPermissions: user.orgPermissions,
-			memberships: user.memberships.map((membership) => ({
-				programId: membership.programId,
-				permissions: membership.permissions,
-				isPoc: membership.isPoc,
-				tracks: membership.tracks
-			}))
+			memberships: sessionMemberships(user.memberships)
 		}
 	};
 }

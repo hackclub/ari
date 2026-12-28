@@ -2,7 +2,13 @@ import { db } from '$lib/server/db';
 import { systemUserId } from '$lib/server/systemUser';
 import { hasOrgPermission } from '$lib/server/authz';
 import { allOrgPermissions, allPermissions, allTracks } from '$lib/data';
-import { permSummary, removeMember as removeMemberAs, setMemberAccess } from '$lib/server/members';
+import {
+	grantRefusal,
+	noAccess,
+	permSummary,
+	removeMember as removeMemberAs,
+	setMemberAccess
+} from '$lib/server/members';
 import { queueOrgChannelSync, queueReviewersChannelSync } from '$lib/server/slackChannels';
 import type { OrgPermission, ProgramPermission, Track } from '$db';
 import { programFor, requireOrgWide } from './access';
@@ -31,7 +37,7 @@ export const addMember: Tool = {
 	spec: {
 		name: 'add_member',
 		description:
-			'(write) Add a member to a program with an optional set of permissions (empty = plain reviewer). Existing users get a membership immediately; people who have never signed in get an invite that activates on first login. Optionally set track scope.',
+			'(write) Add a member to a program with an optional set of permissions (empty = plain reviewer). The token owner can only grant permissions they hold, in tracks they cover. Existing users get a membership immediately; people who have never signed in get an invite that activates on first login. Optionally set track scope.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -83,6 +89,8 @@ export const addMember: Tool = {
 				);
 				return { result: 'updated', email, program: program.id, permissions, tracks };
 			}
+			const refusal = grantRefusal(context.user, program.id, noAccess, { permissions, tracks });
+			if (refusal) throw new Error(refusal.error);
 			await db.membership.create({
 				data: { userId: existing.id, programId: program.id, permissions, tracks }
 			});
@@ -118,6 +126,11 @@ export const addMember: Tool = {
 		const pendingInvite = await db.invite.findFirst({
 			where: { email, programId: program.id, acceptedAt: null }
 		});
+		const refusal = grantRefusal(context.user, program.id, pendingInvite ?? noAccess, {
+			permissions,
+			tracks
+		});
+		if (refusal) throw new Error(refusal.error);
 		if (!pendingInvite) {
 			await db.invite.create({
 				data: { email, programId: program.id, permissions, tracks }

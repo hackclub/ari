@@ -34,7 +34,7 @@ declare global {
 				iconUrl: string | null;
 				cardBgUrl: string | null;
 				accepts: Evidence[];
-				locked: boolean;
+				archived: boolean;
 				allowVms: boolean;
 				secondPass: boolean;
 				secondPassOrganizerBypass: boolean;

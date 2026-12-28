@@ -237,3 +237,40 @@ describe('a token limited to some programs', () => {
 		}
 	});
 });
+
+describe('reviewer_stats', () => {
+	test('counts every decision and names only ships the caller can open', async () => {
+		await db.membership.update({
+			where: { userId_programId: { userId: reviewerId, programId } },
+			data: { permissions: ['VIEW_REVIEWERS'] }
+		});
+		const hidden = [shipIds.held, shipIds.hardware, shipIds.own];
+		await db.review.createMany({
+			data: hidden.map((submissionId) => ({
+				submissionId,
+				reviewerId: adminId,
+				decision: 'rejected' as const,
+				noteToMaker: '',
+				auditNote: '',
+				fieldValues: {},
+				checklist: []
+			}))
+		});
+		const statsFor = async (context: McpContext) =>
+			callTool<{ totalReviews: number; recentReviews: { submissionId: string }[] }>(
+				'reviewer_stats',
+				{ program: programId, email: fixture.adminEmail },
+				context
+			);
+		const narrow = await statsFor(await contextOf(reviewerId, false));
+		const wide = await statsFor(await contextOf(adminId, false));
+		await db.review.deleteMany({ where: { submissionId: { in: hidden } } });
+		await db.membership.update({
+			where: { userId_programId: { userId: reviewerId, programId } },
+			data: { permissions: [] }
+		});
+		expect([narrow.totalReviews, wide.totalReviews]).toEqual([4, 4]);
+		expect(narrow.recentReviews.map((review) => review.submissionId)).toEqual([reviewedShipId]);
+		expect(wide.recentReviews).toHaveLength(4);
+	});
+});

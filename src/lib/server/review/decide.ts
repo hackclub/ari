@@ -19,6 +19,7 @@ import { evidenceFromRows, reviewColumns } from '$lib/server/settlementStore';
 import { teardownVms } from '$lib/server/vm';
 import {
 	assertAccess,
+	assertProgramOpen,
 	assertTrack,
 	done,
 	reauthRefusal,
@@ -28,6 +29,7 @@ import {
 	shipVmIds,
 	viewerOf
 } from '$lib/server/review/guards';
+import { openFixRequest } from '$lib/server/review/loadHistory';
 import {
 	decisionKind,
 	decisionMeta,
@@ -35,36 +37,28 @@ import {
 	settlementInclude
 } from '$lib/server/review/settlementRows';
 
-async function approvalRequirements(ship: {
-	programId: string;
-	externalId: string;
-	version: number;
-	track: 'software' | 'hardware';
-}) {
-	const [fields, checklistCount, priorReviews] = await Promise.all([
+async function approvalRequirements(
+	user: App.SessionUser,
+	ship: {
+		programId: string;
+		externalId: string;
+		version: number;
+		track: 'software' | 'hardware';
+	},
+	excludeOwnProjects: boolean
+) {
+	const [fields, checklistCount, fixRequest] = await Promise.all([
 		db.reviewField.findMany({
 			where: { programId: ship.programId, required: true, tracks: { has: ship.track } },
 			select: { key: true, label: true, type: true, required: true }
 		}),
 		db.checklistItem.count({ where: { programId: ship.programId, tracks: { has: ship.track } } }),
-		// only the newest decision on an earlier ship counts: older request rounds are superseded
-		db.review.findMany({
-			where: {
-				submission: {
-					programId: ship.programId,
-					externalId: ship.externalId,
-					version: { lt: ship.version }
-				}
-			},
-			orderBy: { createdAt: 'desc' },
-			take: 1,
-			select: { id: true, decision: true }
-		})
+		openFixRequest(user, ship, excludeOwnProjects)
 	]);
 	return {
 		fields: fields as RuleField[],
 		checklistCount,
-		requiredFixIds: priorReviews[0]?.decision === 'changes' ? [priorReviews[0].id] : []
+		requiredFixIds: fixRequest ? [fixRequest.id] : []
 	};
 }
 
@@ -100,9 +94,10 @@ export async function decideShip(
 	assertTrack(user, ship.programId, ship.track);
 	if (ship.program.reviewersCannotReviewOwnProjects && isSelfReview(user, ship, ship.programId))
 		return selfReviewRefusal();
+	await assertProgramOpen(db, programId);
 
 	// a direct post on an unclaimed ship would otherwise skip the step-up the claim enforces
-	const reauth = await reauthRefusal(user, programId, submissionId);
+	const reauth = await reauthRefusal(user, programId, submissionId, options);
 	if (reauth.refusal) return reauth.refusal;
 
 	const { draft, ingestVersion } = readDecisionForm(form);
@@ -140,7 +135,7 @@ export async function decideShip(
 
 	const approving = decision === 'approved';
 	const requirements = approving
-		? await approvalRequirements(ship)
+		? await approvalRequirements(user, ship, ship.program.reviewersCannotReviewOwnProjects)
 		: { fields: [], checklistCount: 0, requiredFixIds: [] };
 	const problems = decisionProblems({
 		decision,
@@ -189,6 +184,7 @@ export async function decideShip(
 	// a correction bumps ingestVersion: a decision judged against replaced data must lose
 	const seenIngestVersion = ingestVersion ?? ship.ingestVersion;
 	const decided = await db.$transaction(async (transaction) => {
+		await assertProgramOpen(transaction, programId);
 		const updated = await transaction.submission.updateMany({
 			where: { id: ship.id, status: 'pending', ingestVersion: seenIngestVersion },
 			data: {

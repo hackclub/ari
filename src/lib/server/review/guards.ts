@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import type { Track } from '$db';
+import type { Prisma, Track } from '$db';
 import type { Viewer } from '$lib/privateApi';
 import type { ReviewProblem } from '$lib/review/reviewRules';
 import type { ActionFailure, ActionOutcome, FailureCode } from '$lib/review/reviewTypes';
@@ -37,6 +37,25 @@ export function assertTrack(user: App.SessionUser, programId: string, track: Tra
 		throw error(403, 'This ship is outside your review track');
 }
 
+const archivedMessage = 'This program is archived. Restore it to review its ships.';
+
+// archiving updates this row, so the lock makes it wait for a review write already in flight
+export async function programArchived(
+	client: Prisma.TransactionClient,
+	programId: string
+): Promise<boolean> {
+	const [program] = await client.$queryRaw<{ archived: boolean }[]>`
+		SELECT "status" = 'ARCHIVED' AS "archived" FROM "Program" WHERE "id" = ${programId} FOR SHARE`;
+	return program?.archived ?? false;
+}
+
+export async function assertProgramOpen(
+	client: Prisma.TransactionClient,
+	programId: string
+): Promise<void> {
+	if (await programArchived(client, programId)) throw error(409, archivedMessage);
+}
+
 export const done = <Data>(data: Data): ActionOutcome<Data> => ({ ok: true, data });
 
 export const refuse = (
@@ -72,6 +91,8 @@ export const selfReviewRefusal = () =>
 export const lockedRefusal = () =>
 	refuse(409, 'claimHeldByOther', 'Another reviewer is reviewing this ship.', { locked: true });
 
+export const archivedRefusal = () => refuse(409, 'shipClosed', archivedMessage, { closed: true });
+
 export const toActionResult = <Data>(outcome: ActionOutcome<Data>) =>
 	outcome.ok ? outcome.data : fail(outcome.status, outcome.failure);
 
@@ -88,11 +109,13 @@ export async function shipVmIds(submissionId: string): Promise<number[]> {
 export async function reauthRefusal(
 	user: App.SessionUser,
 	programId: string,
-	submissionId: string
+	submissionId: string,
+	options: { via?: 'mcp' } = {}
 ) {
 	const reauth = await programReauthConfig(programId);
 	if (!reauth.required) return { required: false, refusal: null };
-	if (await hasFreshReauth(user.id, programId, reauth.ttlMs)) {
+	// the grant proves who is at the browser, which says nothing about who holds a token
+	if (options.via !== 'mcp' && (await hasFreshReauth(user.id, programId, reauth.ttlMs))) {
 		return { required: true, refusal: null };
 	}
 	return {
@@ -148,6 +171,7 @@ export async function assertCanAct(
 	});
 	if (!ship) throw error(404, 'Submission not found');
 	assertViewable(user, programId, ship, ship.program.reviewersCannotReviewOwnProjects);
+	await assertProgramOpen(db, programId);
 	return { track: ship.track, status: ship.status };
 }
 

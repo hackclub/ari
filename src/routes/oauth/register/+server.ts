@@ -1,5 +1,5 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
+import { registerClient } from '$lib/server/mcp/clientRegistration';
 import { validRedirectUri } from '$lib/server/mcp/oauth';
 import { mlog } from '$lib/server/mcp/log';
 
@@ -8,8 +8,17 @@ const registrationError = (error: string, description: string, status = 400) => 
 	return json({ error, error_description: description }, { status });
 };
 
+// adapter-node throws when the proxy header is missing. those callers share one quota
+function callerAddress(getClientAddress: () => string): string {
+	try {
+		return getClientAddress();
+	} catch {
+		return 'unknown';
+	}
+}
+
 // public client (pkce, no secret): the registered redirect uris are what binds a code to it
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 	let body: Record<string, unknown>;
 	try {
 		body = await request.json();
@@ -41,17 +50,12 @@ export const POST: RequestHandler = async ({ request }) => {
 		);
 	}
 
-	// unauthenticated endpoint: a crude ceiling keeps a scripted caller from filling the table
-	const recentClients = await db.mcpOauthClient.count({
-		where: { createdAt: { gte: new Date(Date.now() - 3600000) } } // 1 hour: 60 * 60 * 1000
-	});
-	if (recentClients >= 100) {
-		return registrationError('too_many_registrations', 'Try again later.', 429);
-	}
-
-	const client = await db.mcpOauthClient.create({
-		data: { clientName: clientName || 'MCP Client', redirectUris: redirectUris as string[] }
-	});
+	const client = await registerClient(
+		clientName || 'MCP Client',
+		redirectUris as string[],
+		callerAddress(getClientAddress)
+	);
+	if (!client) return registrationError('too_many_registrations', 'Try again later.', 429);
 	mlog('oauth', 'register (DCR)', {
 		client_name: client.clientName,
 		redirect_uris: client.redirectUris,

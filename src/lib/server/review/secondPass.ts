@@ -12,6 +12,7 @@ import { shipAuthorName } from '$lib/server/serialize';
 import { evidenceFromRows, reviewColumns } from '$lib/server/settlementStore';
 import { teardownVms } from '$lib/server/vm';
 import {
+	assertProgramOpen,
 	assertTrack,
 	done,
 	refuse,
@@ -72,6 +73,7 @@ export async function confirmSecondPass(
 	assertTrack(user, programId, ship.track);
 	if (ship.program.reviewersCannotReviewOwnProjects && isSelfReview(user, ship, programId))
 		return selfReviewRefusal();
+	await assertProgramOpen(db, programId);
 	const review = ship.reviews[0];
 	if (!review) return refuse(409, 'noReview', 'No recorded review to confirm.');
 	const madeHeldDecision = review.reviewerId === user.id;
@@ -156,6 +158,7 @@ export async function confirmSecondPass(
 
 	const vmids = await shipVmIds(ship.id);
 	const confirmed = await db.$transaction(async (transaction) => {
+		await assertProgramOpen(transaction, programId);
 		// only the transaction that flips the status sends the webhook
 		const updated = await transaction.submission.updateMany({
 			where: {

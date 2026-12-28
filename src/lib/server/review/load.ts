@@ -21,6 +21,7 @@ import {
 import { shipFileHours, shipPastProjects } from '$lib/server/review/loadExternal';
 import {
 	fixTargets,
+	openFixRequest,
 	pastReviewRows,
 	projectReviews,
 	recordedDecision
@@ -43,6 +44,7 @@ export interface ReviewLoadInput {
 	url: URL;
 	meta: {
 		color: string;
+		archived: boolean;
 		excludeOwnProjects: boolean;
 		reauthRequired: boolean;
 		reauthTtlMinutes: number;
@@ -91,7 +93,7 @@ export async function loadReviewPage(input: ReviewLoadInput): Promise<ReviewPage
 
 	// another reviewer's live claim opens the ship read-only: the claim is untouched and every
 	// mutating action is gated on holding it
-	const claimable = ship.status === 'pending';
+	const claimable = ship.status === 'pending' && !meta.archived;
 	const claimedByOther =
 		claimable &&
 		Boolean(ship.claimedById) &&
@@ -120,6 +122,7 @@ export async function loadReviewPage(input: ReviewLoadInput): Promise<ReviewPage
 		draft,
 		nav,
 		reviews,
+		fixRequest,
 		vmRow,
 		weekCount,
 		fileHours,
@@ -158,7 +161,8 @@ export async function loadReviewPage(input: ReviewLoadInput): Promise<ReviewPage
 			ship,
 			trackParam: url.searchParams.get('track')
 		}),
-		projectReviews(programId, ship.externalId),
+		projectReviews(user, programId, ship.externalId, meta.excludeOwnProjects),
+		openFixRequest(user, ship, meta.excludeOwnProjects),
 		db.reviewerVm.findUnique({
 			where: { submissionId_reviewerId: { submissionId: ship.id, reviewerId: user.id } }
 		}),
@@ -177,7 +181,13 @@ export async function loadReviewPage(input: ReviewLoadInput): Promise<ReviewPage
 
 	const evidence = evidenceFromRows(ship);
 	const captured = settle({}, evidence);
-	const recorded = recordedDecision(reviews, ship, ship, user.id, deductions?.seconds);
+	const recorded = recordedDecision(
+		reviews,
+		ship,
+		ship,
+		{ id: user.id, canViewReviewed },
+		deductions?.seconds
+	);
 	const canSecondPass = hasPermission(user, programId, 'SECOND_PASS');
 	const canOverride = hasPermission(user, programId, 'OVERRIDE_DECISIONS');
 	const canUseVms = hasPermission(user, programId, 'USE_VMS');
@@ -188,8 +198,8 @@ export async function loadReviewPage(input: ReviewLoadInput): Promise<ReviewPage
 	const secondPass = ship.status === 'secondpass';
 	// a poc may confirm their own held decision, so it never locks them out
 	const heldByViewer = secondPass && Boolean(recorded?.madeByViewer) && !viewerIsPoc;
-	const canEditHeld = canSecondPass && secondPass && !heldByViewer;
-	const readOnly = claimedByOther || !canReview;
+	const canEditHeld = canSecondPass && secondPass && !heldByViewer && !meta.archived;
+	const readOnly = claimedByOther || !canReview || meta.archived;
 	const canManageVm = !closed || canEditHeld;
 	const vmEnabled = meta.allowVms && vmConfigured();
 	const skipsHold = program.secondPassOrganizerBypass && operatesProgram;
@@ -263,7 +273,7 @@ export async function loadReviewPage(input: ReviewLoadInput): Promise<ReviewPage
 		checklist: checklist
 			.filter((item) => item.tracks.includes(ship.track))
 			.map((item) => ({ label: item.label })),
-		fixes: fixTargets(reviews, ship, canViewReviewed),
+		fixes: fixTargets(fixRequest, canViewReviewed),
 		snippets,
 		customFields: customFields
 			.filter((field) => field.tracks.includes(ship.track))
@@ -295,12 +305,13 @@ export async function loadReviewPage(input: ReviewLoadInput): Promise<ReviewPage
 			isPoc: viewerIsPoc
 		},
 		state: {
+			archived: meta.archived,
 			decided,
 			closed,
 			secondPass,
 			heldByViewer,
 			canEditHeld,
-			canRevert: canOverride && decided,
+			canRevert: canOverride && decided && !meta.archived,
 			canManageVm,
 			canLaunchVm: vmEnabled && canUseVms && canManageVm && !readOnly && ship.track === 'software',
 			holds: {

@@ -83,7 +83,7 @@ export const load: LayoutServerLoad = async ({ params, locals, url }) => {
 			iconUrl: program.iconUrl,
 			cardBgUrl: program.cardBgUrl,
 			accepts: program.accepts,
-			locked: program.status !== 'ACTIVE',
+			archived: program.status === 'ARCHIVED',
 			allowVms: program.allowVms,
 			secondPass: program.secondPass,
 			secondPassOrganizerBypass: program.secondPassOrganizerBypass,

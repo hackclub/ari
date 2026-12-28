@@ -93,8 +93,9 @@ export const reviewerStats: Tool = {
 				select: { submission: { select: { program: { select: { id: true } } } } }
 			}),
 			db.review.aggregate({ where, _sum: { approvedMinutes: true, approvedSeconds: true } }),
+			// the counts cover everything they decided, the named ships only what you can open
 			db.review.findMany({
-				where,
+				where: { reviewerId: reviewer.id, submission: shipsWhere(context, programs) },
 				orderBy: { createdAt: 'desc' },
 				take: clampLimit(args.limit, 10),
 				select: {

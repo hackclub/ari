@@ -6,7 +6,8 @@ import {
 	requirePermission,
 	hasPermission,
 	hasOrgPermission,
-	isAnyPoc
+	isAnyPoc,
+	visibleShipWhere
 } from '$lib/server/authz';
 import { systemUserId } from '$lib/server/systemUser';
 import { serializeSessions, sessionDurationLabel } from '$lib/server/sessions';
@@ -32,7 +33,7 @@ const emailOf = async (userId: string): Promise<string> =>
 	(await db.user.findUnique({ where: { id: userId }, select: { email: true } }))?.email ?? '';
 
 export const load: PageServerLoad = async ({ params, parent, locals, url }) => {
-	const { programId } = await parent();
+	const { programId, meta } = await parent();
 	const viewer = requireUser(locals);
 	// same gate as the roster: seeing a profile is seeing the reviewer list
 	requirePermission(viewer, programId, 'VIEW_REVIEWERS');
@@ -53,7 +54,12 @@ export const load: PageServerLoad = async ({ params, parent, locals, url }) => {
 
 	const range = parseRange(url.searchParams);
 	const [overview, crossProgram, notes] = await Promise.all([
-		reviewerOverview(programId, userId, range),
+		reviewerOverview(
+			programId,
+			userId,
+			range,
+			visibleShipWhere(viewer, programId, meta.excludeOwnProjects)
+		),
 		crossProgramStats(viewer, userId, programId),
 		listReviewerNotes(viewer, userId)
 	]);

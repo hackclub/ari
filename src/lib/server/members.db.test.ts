@@ -37,7 +37,7 @@ function sessionFor(
 	};
 }
 const manager = sessionFor(actorId, [], {
-	permissions: ['MANAGE_REVIEWERS', 'SECOND_PASS', 'USE_VMS']
+	permissions: ['MANAGE_REVIEWERS', 'VIEW_REVIEWED', 'SECOND_PASS', 'USE_VMS']
 });
 const narrowManager = sessionFor(actorId, [], {
 	permissions: ['MANAGE_REVIEWERS'],
@@ -262,6 +262,7 @@ test('tracks are assigned inside the actor’s own scope, unless they are unscop
 		ok: true
 	});
 	// keeping a track outside the actor's scope is not assigning it
+	await setMemberPermissions(programId, operator, emailOf(memberId), []);
 	expect(
 		await setMemberTracks(programId, narrowManager, emailOf(memberId), ['software', 'hardware'])
 	).toEqual({ ok: true });
@@ -269,6 +270,67 @@ test('tracks are assigned inside the actor’s own scope, unless they are unscop
 		ok: true
 	});
 	expect((await accessOf(memberId)).tracks).toEqual(['software']);
+});
+
+test('a permission is not granted in a track outside the actor’s scope', async () => {
+	const softwareReviewer = sessionFor(actorId, [], {
+		permissions: ['MANAGE_REVIEWERS', 'SECOND_PASS'],
+		tracks: ['software']
+	});
+	const outside = {
+		ok: false,
+		status: 403,
+		error: 'You can only grant permissions for tracks inside your own track scope.'
+	};
+	for (const tracks of [['hardware'], ['software', 'hardware']] as Track[][]) {
+		await db.membership.update({
+			where: { userId_programId: { userId: memberId, programId } },
+			data: { tracks, permissions: ['VIEW_REVIEWED'] }
+		});
+		expect(
+			await setMemberPermissions(programId, softwareReviewer, emailOf(memberId), ['SECOND_PASS'])
+		).toEqual(outside);
+		expect(
+			await setMemberAccess(programId, softwareReviewer, emailOf(memberId), tracks, ['SECOND_PASS'])
+		).toEqual(outside);
+		expect(await accessOf(memberId)).toEqual({ tracks, permissions: ['VIEW_REVIEWED'] });
+	}
+	expect(
+		await setMemberAccess(
+			programId,
+			softwareReviewer,
+			emailOf(memberId),
+			['software'],
+			['SECOND_PASS']
+		)
+	).toEqual({ ok: true });
+	expect(await setMemberPermissions(programId, softwareReviewer, emailOf(memberId), [])).toEqual({
+		ok: true
+	});
+});
+
+test('a new track does not extend a permission the actor does not hold', async () => {
+	const wideManager = sessionFor(actorId, [], { permissions: ['MANAGE_REVIEWERS'] });
+	const unheld = {
+		ok: false,
+		status: 403,
+		error: 'You can only grant permissions you hold yourself.'
+	};
+	expect(
+		await setMemberTracks(programId, wideManager, emailOf(memberId), ['software', 'hardware'])
+	).toEqual(unheld);
+	expect(await setMemberTracks(programId, wideManager, emailOf(memberId), ['hardware'])).toEqual(
+		unheld
+	);
+	expect(await accessOf(memberId)).toEqual({
+		tracks: ['software'],
+		permissions: ['VIEW_REVIEWED']
+	});
+	// dropping the unheld permission in the same change leaves nothing to extend
+	expect(
+		await setMemberAccess(programId, wideManager, emailOf(memberId), ['software', 'hardware'], [])
+	).toEqual({ ok: true });
+	expect((await events()).length).toBe(2);
 });
 
 test('nobody edits or removes their own membership, except an org operator', async () => {

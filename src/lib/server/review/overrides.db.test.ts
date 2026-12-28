@@ -27,6 +27,35 @@ beforeAll(async () => {
 
 afterAll(fixtures.cleanup);
 
+describe('the own-project rule', () => {
+	test('stops an override of a decision on the reviewer’s own ship', async () => {
+		const author = await fixtures.user('Author', { permissions: ['OVERRIDE_DECISIONS'] });
+		const organizer = await fixtures.user('Organizer', { isPoc: true });
+		await db.program.update({
+			where: { id: programId },
+			data: { reviewersCannotReviewOwnProjects: true }
+		});
+		const form = formOf({ public: 'Sorry', audit: 'Wrong hours' });
+		const made = await fixtures.ship('OwnMade', { status: 'approved', makerEmail: author.email });
+		const joined = await fixtures.ship('OwnJoined', { status: 'approved', collaborative: true });
+		await db.maker.update({ where: { id: made.firstMaker }, data: { email: 'user1@example.com' } });
+		await db.maker.update({ where: { id: joined.secondMaker }, data: { email: author.email } });
+		await db.submission.update({ where: { id: made.id }, data: { makerId: joined.secondMaker } });
+		for (const ship of [made, joined]) {
+			expect(await thrownStatus(() => revertShip(author, programId, ship.id, form))).toBe(403);
+			expect(await thrownStatus(() => requeueShip(author, programId, ship.id, form))).toBe(403);
+			expect(await statusOf(ship.id)).toBe('approved');
+			expect(await fixtures.deliveries(ship.id)).toEqual([]);
+		}
+		expect((await revertShip(overrider, programId, made.id, form)).ok).toBe(true);
+		expect((await revertShip(organizer, programId, joined.id, form)).ok).toBe(true);
+		await db.program.update({
+			where: { id: programId },
+			data: { reviewersCannotReviewOwnProjects: false }
+		});
+	});
+});
+
 describe('revert', () => {
 	test('needs OVERRIDE_DECISIONS', async () => {
 		const ship = await decidedShip('RevertGate');

@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { copyText, submitAction } from '$lib/actions';
 	import { Button, Dropdown, Icon, type DropdownItem } from '$lib/components/ui';
+	import type { ActionFailure } from '$lib/review/reviewTypes';
 	import { useReview } from '$lib/review/state/reviewPage.svelte';
 	import { toast } from '$lib/toast.svelte';
 
 	type VmType = 'linux' | 'windows' | 'android';
 
-	const { context, claim } = useReview();
+	const { context, claim, refusal } = useReview();
 
 	const machine = $derived(context.data.vm);
 	const actionUrl = $derived(`/p/${context.programId}/review/${context.ship.id}`);
@@ -29,6 +30,10 @@
 		busy = false;
 		if (result.ok) {
 			toast.success(`${type} VM ready`);
+			return;
+		}
+		if ((result.data as Partial<ActionFailure> | undefined)?.code === 'reauthRequired') {
+			await refusal.handle(null, result);
 			return;
 		}
 		launchError =

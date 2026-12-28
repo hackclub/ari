@@ -3,7 +3,7 @@ import { db } from '$lib/server/db';
 import { canAccessProgram, hasOrgPermission } from '$lib/server/authz';
 import { ago } from '$lib/server/serialize';
 import { generateMcpToken } from './auth';
-import { descendantTokenIds, revokeTokenTree } from './tokenLineage';
+import { deleteTokenTree, revokeTokenTree } from './tokenLineage';
 
 export type TokenResult<Data = object> =
 	| ({ ok: true } & Data)
@@ -135,12 +135,6 @@ export async function deleteToken(id: string, ownerId: string | null): Promise<T
 		select: { id: true }
 	});
 	if (!token) return { ok: true };
-	// deleting the parent nulls the children's link, so they are revoked first
-	const children = await descendantTokenIds(id);
-	await db.mcpToken.updateMany({
-		where: { id: { in: children }, revokedAt: null },
-		data: { revokedAt: new Date() }
-	});
-	await db.mcpToken.deleteMany({ where: { id } });
+	await deleteTokenTree(id);
 	return { ok: true };
 }

@@ -1,8 +1,35 @@
 import { error, redirect } from '@sveltejs/kit';
 import { allPermissions, orgViewProgramPermissions } from '$lib/data';
-import type { OrgPermission, Prisma, ProgramPermission, SubmissionStatus, Track } from '$db';
+import type {
+	OrgPermission,
+	Prisma,
+	ProgramPermission,
+	ProgramStatus,
+	SubmissionStatus,
+	Track
+} from '$db';
 
 type MakerIdentity = { email: string; slackId: string | null };
+
+type StoredMembership = App.SessionUser['memberships'][number] & {
+	program: { status: ProgramStatus };
+};
+
+// whoever can restore an archived program keeps their seat, but review writes are still refused
+export const sessionMemberships = (
+	memberships: StoredMembership[]
+): App.SessionUser['memberships'] =>
+	memberships
+		.filter(
+			({ program, isPoc, permissions }) =>
+				program.status !== 'ARCHIVED' || isPoc || permissions.includes('MANAGE_SETTINGS')
+		)
+		.map(({ programId, permissions, isPoc, tracks }) => ({
+			programId,
+			permissions,
+			isPoc,
+			tracks
+		}));
 
 const membershipFor = (user: App.SessionUser, programId: string) =>
 	user.memberships.find((membership) => membership.programId === programId);

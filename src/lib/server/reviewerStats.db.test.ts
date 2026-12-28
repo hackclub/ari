@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { db } from '$lib/server/db';
 import type { OrgPermission } from '$lib/data';
+import { visibleShipWhere } from './authz';
 import { crossProgramStats, parseRange, rangeActive, reviewerOverview } from './reviewerStats';
 
 const prefix = `reviewerStatsTest${Date.now()}${Math.floor(Math.random() * 1000000)}`;
@@ -16,6 +17,7 @@ const otherProgramShip = `${prefix}ShipElsewhere`;
 const shipIds = [softwareShip, hardwareShip, legacyShip, otherProgramShip];
 
 const now = new Date('2026-03-17T12:00:00.000Z').getTime();
+const everyShip = { programId };
 const rangeFor = (query: string) => parseRange(new URLSearchParams(query));
 
 function viewerWith(
@@ -216,7 +218,13 @@ test('a range is a half-open utc window and a malformed bound is ignored', () =>
 });
 
 test('all-time totals cover this program only, across both tracks and settlement versions', async () => {
-	const { stats, recent, vms } = await reviewerOverview(programId, reviewerId, rangeFor(''), now);
+	const { stats, recent, vms } = await reviewerOverview(
+		programId,
+		reviewerId,
+		rangeFor(''),
+		everyShip,
+		now
+	);
 	// 0 + 3661 + 125 + 10 legacy minutes as 600
 	expect(stats.approvedSeconds).toBe(4386);
 	expect(stats.directTotal).toBe(4);
@@ -244,6 +252,7 @@ test('from is inclusive at midnight utc and to includes its whole day', async ()
 		programId,
 		reviewerId,
 		rangeFor('from=2026-03-10&to=2026-03-12'),
+		everyShip,
 		now
 	);
 	expect(recent.map((review) => review.id)).toEqual([
@@ -261,13 +270,25 @@ test('from is inclusive at midnight utc and to includes its whole day', async ()
 });
 
 test('a one-sided range bounds only that side', async () => {
-	const after = await reviewerOverview(programId, reviewerId, rangeFor('from=2026-03-13'), now);
+	const after = await reviewerOverview(
+		programId,
+		reviewerId,
+		rangeFor('from=2026-03-13'),
+		everyShip,
+		now
+	);
 	expect(after.stats.approvedSeconds).toBe(600);
 	expect(after.stats.directTotal).toBe(1);
 	expect(after.stats.secondPass).toBe(1);
 	expect(after.stats.sessionCount).toBe(0);
 
-	const before = await reviewerOverview(programId, reviewerId, rangeFor('to=2026-03-09'), now);
+	const before = await reviewerOverview(
+		programId,
+		reviewerId,
+		rangeFor('to=2026-03-09'),
+		everyShip,
+		now
+	);
 	expect(before.stats.approvedSeconds).toBe(0);
 	expect(before.stats.directTotal).toBe(1);
 	expect(before.stats.total).toBe(1);
@@ -278,9 +299,42 @@ test('a one-sided range bounds only that side', async () => {
 test('the weekly count ignores the range', async () => {
 	// seven days back from the fixed now is 10 march noon: two direct reviews and both second passes
 	for (const query of ['', 'to=2026-03-09']) {
-		const { stats } = await reviewerOverview(programId, reviewerId, rangeFor(query), now);
+		const { stats } = await reviewerOverview(
+			programId,
+			reviewerId,
+			rangeFor(query),
+			everyShip,
+			now
+		);
 		expect(stats.week).toBe(4);
 	}
+});
+
+test('ships the viewer cannot open keep their place in the totals and nowhere else', async () => {
+	const softwareReviewer = viewerWith(
+		[],
+		[{ programId, permissions: ['VIEW_REVIEWERS'], isPoc: false, tracks: ['software'] }]
+	);
+	const seenBy = (viewer: App.SessionUser) =>
+		reviewerOverview(
+			programId,
+			reviewerId,
+			rangeFor(''),
+			visibleShipWhere(viewer, programId, false),
+			now
+		);
+	await db.submission.update({ where: { id: softwareShip }, data: { status: 'secondpass' } });
+	const narrow = await seenBy(softwareReviewer);
+	const wide = await seenBy(viewerWith(['OPERATE_ALL_PROGRAMS']));
+	await db.submission.update({ where: { id: softwareShip }, data: { status: 'pending' } });
+
+	expect(wide.sessions.map((session) => session.reviews[0].submissionId)).toEqual([softwareShip]);
+	expect(wide.vms).toHaveLength(2);
+	expect(wide.recent).toHaveLength(4);
+	expect(narrow.sessions).toEqual([]);
+	expect(narrow.vms).toEqual([]);
+	expect(narrow.recent.map((review) => review.submissionId)).toEqual([legacyShip]);
+	expect(narrow.stats).toEqual(wide.stats);
 });
 
 test('cross-program rows are for org operators only', async () => {

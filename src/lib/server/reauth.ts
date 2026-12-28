@@ -39,10 +39,13 @@ export async function grantReauth(userId: string, programId: string): Promise<vo
 	});
 }
 
+// the expiry sits in the where, so activity cannot revive a lapsed grant
 export async function touchReauth(userId: string, programId: string): Promise<void> {
+	const { ttlMs } = await programReauthConfig(programId);
+	const now = Date.now();
 	await db.reviewerReauth.updateMany({
-		where: { userId, programId },
-		data: { lastActiveAt: new Date() }
+		where: { userId, programId, lastActiveAt: { gt: new Date(now - ttlMs) } },
+		data: { lastActiveAt: new Date(now) }
 	});
 }
 

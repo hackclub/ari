@@ -15,6 +15,8 @@ export function safeReturnPath<Fallback>(
 	} catch {
 		return fallback;
 	}
-	if (parsed.origin !== 'http://ari.invalid' || !parsed.pathname.startsWith('/')) return fallback;
-	return parsed.pathname + parsed.search + parsed.hash;
+	if (parsed.origin !== 'http://ari.invalid') return fallback;
+	const path = parsed.pathname + parsed.search + parsed.hash;
+	// `/.//evil.com` only becomes `//evil.com` once resolved, so the resolved path is checked
+	return path.startsWith('/') && !path.startsWith('//') ? path : fallback;
 }

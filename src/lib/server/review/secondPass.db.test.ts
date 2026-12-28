@@ -48,6 +48,7 @@ describe('confirming a held decision', () => {
 			url: new URL('http://localhost/p/x/review/y'),
 			meta: {
 				color: '#338eda',
+				archived: false,
 				excludeOwnProjects: false,
 				reauthRequired: false,
 				reauthTtlMinutes: 60,
@@ -322,6 +323,7 @@ describe('a held review recorded on the earlier flow', () => {
 			url: new URL('http://localhost/p/x/review/y'),
 			meta: {
 				color: '#338eda',
+				archived: false,
 				excludeOwnProjects: false,
 				reauthRequired: false,
 				reauthTtlMinutes: 60,

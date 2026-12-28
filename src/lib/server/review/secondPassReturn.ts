@@ -7,6 +7,7 @@ import { shipAuthorName } from '$lib/server/serialize';
 import { draftColumns } from '$lib/server/settlementStore';
 import { teardownVms } from '$lib/server/vm';
 import {
+	assertProgramOpen,
 	assertTrack,
 	done,
 	refuse,
@@ -60,6 +61,7 @@ export async function returnSecondPass(
 	const vmids = await shipVmIds(ship.id);
 	try {
 		const returned = await db.$transaction(async (transaction) => {
+			await assertProgramOpen(transaction, programId);
 			const updated = await transaction.submission.updateMany({
 				where: { id: ship.id, status: 'secondpass' },
 				data: { status: 'pending' }

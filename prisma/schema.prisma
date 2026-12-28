@@ -60,7 +60,7 @@ model McpAuthCode {
   createdAt     DateTime       @default(now())
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   client        McpOauthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  parentToken   McpToken?      @relation("McpAuthCodeParent", fields: [parentTokenId], references: [id], onDelete: SetNull)
+  parentToken   McpToken?      @relation("McpAuthCodeParent", fields: [parentTokenId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([clientId])
@@ -74,10 +74,14 @@ model McpOauthClient {
   id           String        @id @default(cuid())
   clientName   String
   redirectUris String[]
+  /// keyed hash of the registering network, counted for the hourly quota
+  sourceHash   String?
   createdAt    DateTime      @default(now())
   authCodes    McpAuthCode[]
 
   @@index([createdAt])
+  @@index([sourceHash, createdAt])
+  @@index([clientName])
 }
 
 /// Bearer token for the MCP server and admin API, minted by any user for themselves.

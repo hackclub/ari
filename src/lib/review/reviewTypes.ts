@@ -44,6 +44,8 @@ export interface RecordedDecision extends DecisionDraft {
 	// seconds for a version 3 review, legacyMinutes for one the old app recorded
 	timeModel: 'seconds' | 'legacyMinutes';
 	madeByViewer: boolean;
+	// texts, cuts, fields and ticks were blanked for this viewer
+	restricted: boolean;
 	reviewerName: string;
 	// null unless the review was recorded with any of them
 	earlierInputs: EarlierInputs | null;
@@ -258,6 +260,7 @@ export interface ViewerCapabilities {
 }
 
 export interface ReviewState {
+	archived: boolean;
 	decided: boolean;
 	// read-only on screen: decided, reverted, withdrawn, held or parked
 	closed: boolean;

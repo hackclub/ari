@@ -10,8 +10,13 @@ import { systemUserId } from '$lib/server/systemUser';
 import { queueOrgChannelSync, queueReviewersChannelSync } from '$lib/server/slackChannels';
 import type { ProgramPermission, Track } from '$db';
 
-export type MemberResult = { ok: true } | { ok: false; status: number; error: string };
-const refuse = (status: number, error: string): MemberResult => ({ ok: false, status, error });
+export interface MemberRefusal {
+	ok: false;
+	status: number;
+	error: string;
+}
+export type MemberResult = { ok: true } | MemberRefusal;
+const refuse = (status: number, error: string): MemberRefusal => ({ ok: false, status, error });
 
 export const parseTracks = (raw: string[]): Track[] =>
 	allTracks.filter((track) => raw.includes(track));
@@ -47,6 +52,39 @@ export function logMember(
 const sameSet = (first: string[], second: string[]) =>
 	[...first].sort().join(',') === [...second].sort().join(',');
 
+export interface ProgramAccess {
+	tracks: Track[];
+	permissions: ProgramPermission[];
+}
+
+export const noAccess: ProgramAccess = { tracks: [], permissions: [] };
+
+// a permission applies in every track held, so a new track also extends the permissions kept
+export function grantRefusal(
+	actor: App.SessionUser,
+	programId: string,
+	before: ProgramAccess,
+	after: ProgramAccess
+): MemberRefusal | null {
+	const held = effectiveProgramPermissions(actor, programId);
+	const scope = trackScope(actor, programId);
+	const grantedIn = (track: Track) =>
+		after.permissions.filter(
+			(permission) => !before.tracks.includes(track) || !before.permissions.includes(permission)
+		);
+	const outside = after.tracks.filter((track) => !trackAllowed(scope, track));
+	if (outside.some((track) => !before.tracks.includes(track))) {
+		return refuse(403, 'You can only assign tracks inside your own track scope.');
+	}
+	if (after.tracks.some((track) => grantedIn(track).some((entry) => !held.includes(entry)))) {
+		return refuse(403, 'You can only grant permissions you hold yourself.');
+	}
+	if (outside.some((track) => grantedIn(track).length > 0)) {
+		return refuse(403, 'You can only grant permissions for tracks inside your own track scope.');
+	}
+	return null;
+}
+
 interface AccessChange {
 	tracks?: Track[];
 	permissions?: ProgramPermission[];
@@ -79,19 +117,11 @@ async function applyAccess(
 	if (existing.isPoc && !hasOrgPermission(actor, 'OPERATE_ALL_PROGRAMS')) {
 		return refuse(403, 'Only an org operator can edit the program POC.');
 	}
-	// revoking is unrestricted: taking a permission or a track away is not an escalation
-	const held = effectiveProgramPermissions(actor, programId);
-	const addedPermissions = (change.permissions ?? []).filter(
-		(permission) => !existing.permissions.includes(permission)
-	);
-	if (addedPermissions.some((permission) => !held.includes(permission))) {
-		return refuse(403, 'You can only grant permissions you hold yourself.');
-	}
-	const scope = trackScope(actor, programId);
-	const addedTracks = (change.tracks ?? []).filter((track) => !existing.tracks.includes(track));
-	if (addedTracks.some((track) => !trackAllowed(scope, track))) {
-		return refuse(403, 'You can only assign tracks inside your own track scope.');
-	}
+	const refusal = grantRefusal(actor, programId, existing, {
+		tracks: change.tracks ?? existing.tracks,
+		permissions: change.permissions ?? existing.permissions
+	});
+	if (refusal) return refusal;
 
 	const tracks =
 		change.tracks && !sameSet(existing.tracks, change.tracks) ? change.tracks : undefined;

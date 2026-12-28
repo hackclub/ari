@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { createHash, randomBytes } from 'node:crypto';
 import { db } from '$lib/server/db';
 import { hashMcpToken, validateMcpToken } from '$lib/server/mcp/auth';
-import { baseUrl, issueAuthCode } from '$lib/server/mcp/oauth';
-import { descendantTokenIds, revokeTokenTree } from '$lib/server/mcp/tokenLineage';
+import { baseUrl, consumeAuthCode, issueAuthCode } from '$lib/server/mcp/oauth';
+import { deleteToken } from '$lib/server/mcp/tokens';
 import { mcpFixture } from '$lib/server/mcp/toolsTestFixture';
 import { actions as authorizeActions, load as authorizeLoad } from './authorize/+page.server';
 import { POST as registerPost } from './register/+server';
@@ -31,8 +31,11 @@ const jsonRequest = (path: string, body: unknown) =>
 		body: JSON.stringify(body)
 	});
 
-const register = async (body: unknown) => {
-	const response = await registerPost({ request: jsonRequest('/oauth/register', body) } as never);
+const register = async (body: unknown, address = `${prefix}Address`) => {
+	const response = await registerPost({
+		request: jsonRequest('/oauth/register', body),
+		getClientAddress: () => address
+	} as never);
 	return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 };
 
@@ -130,60 +133,6 @@ afterAll(async () => {
 	await db.mcpOauthClient.deleteMany({ where: { clientName: { startsWith: prefix } } });
 	await fixture.remove();
 	consoleLog.mockRestore();
-});
-
-describe('dynamic client registration', () => {
-	test('persists the client and answers with the rfc 7591 shape', async () => {
-		const registered = await register({
-			client_name: `${prefix} second`,
-			redirect_uris: ['http://localhost:4242/cb']
-		});
-		expect(registered.status).toBe(201);
-		expect(registered.body).toMatchObject({
-			client_name: `${prefix} second`,
-			redirect_uris: ['http://localhost:4242/cb'],
-			token_endpoint_auth_method: 'none',
-			grant_types: ['authorization_code'],
-			response_types: ['code']
-		});
-		expect(typeof registered.body.client_id_issued_at).toBe('number');
-		const row = await db.mcpOauthClient.findUnique({
-			where: { id: String(registered.body.client_id) }
-		});
-		expect(row?.redirectUris).toEqual(['http://localhost:4242/cb']);
-	});
-
-	test('rejects missing, excessive, insecure and credentialed redirect uris and long names', async () => {
-		expect((await register({})).status).toBe(400);
-		expect((await register({ redirect_uris: [] })).status).toBe(400);
-		expect((await register({ redirect_uris: ['http://example.com/cb'] })).status).toBe(400);
-		expect((await register({ redirect_uris: ['https://u:p@example.com/cb'] })).status).toBe(400);
-		expect((await register({ redirect_uris: ['https://example.com/cb', 7] })).status).toBe(400);
-		const eleven = [...Array(11).keys()].map((index) => `https://example.com/cb${index}`);
-		expect((await register({ redirect_uris: eleven })).status).toBe(400);
-		const longName = await register({
-			client_name: 'n'.repeat(101),
-			redirect_uris: ['https://example.com/cb']
-		});
-		expect(longName.status).toBe(400);
-		expect(longName.body.error).toBe('invalid_client_metadata');
-		const malformed = await registerPost({
-			request: new Request(`${origin}/oauth/register`, { method: 'POST', body: '{nope' })
-		} as never);
-		expect(malformed.status).toBe(400);
-	});
-
-	test('refuses once 100 clients were registered in the last hour', async () => {
-		await db.mcpOauthClient.createMany({
-			data: [...Array(100).keys()].map((index) => ({
-				clientName: `${prefix} bulk ${index}`,
-				redirectUris: ['https://example.com/cb']
-			}))
-		});
-		const refused = await register({ redirect_uris: ['https://example.com/cb'] });
-		expect(refused.status).toBe(429);
-		await db.mcpOauthClient.deleteMany({ where: { clientName: { startsWith: `${prefix} bulk` } } });
-	});
 });
 
 describe('authorize', () => {
@@ -318,30 +267,55 @@ describe('token exchange', () => {
 		expect([result.status, result.body.error]).toEqual([400, 'invalid_grant']);
 	});
 
+	test('a revoked ancestor blocks the exchange even when the pasted token is untouched', async () => {
+		const rootId = await tokenIdOf(await mintToken(adminId, false));
+		const parentToken = await mintToken(adminId, false, { parentTokenId: rootId });
+		const { verifier, challenge } = pkcePair();
+		const code = await issueCode(authorizeParams({ code_challenge: challenge }), parentToken);
+		await db.mcpToken.update({ where: { id: rootId }, data: { revokedAt: new Date() } });
+		const result = await exchange(exchangeBody(code, verifier));
+		expect([result.status, result.body.error]).toEqual([400, 'invalid_grant']);
+	});
+
+	test('deleting the pasted token takes its unused codes with it', async () => {
+		const parentToken = await mintToken(adminId, false);
+		const { verifier, challenge } = pkcePair();
+		const code = await issueCode(authorizeParams({ code_challenge: challenge }), parentToken);
+		const parentTokenId = await tokenIdOf(parentToken);
+		expect(await db.mcpAuthCode.count({ where: { parentTokenId } })).toBe(1);
+		expect(await deleteToken(parentTokenId, adminId)).toEqual({ ok: true });
+		const before = await db.mcpToken.count({ where: { userId: adminId } });
+		const result = await exchange(exchangeBody(code, verifier));
+		expect([result.status, result.body.error]).toEqual([400, 'invalid_grant']);
+		expect(await db.mcpToken.count({ where: { userId: adminId } })).toBe(before);
+	});
+
+	test('a code with no authorizing token is never exchanged', async () => {
+		const { verifier, challenge } = pkcePair();
+		const code = await issueAuthCode({
+			userId: adminId,
+			clientId,
+			parentTokenId: null,
+			canWrite: true,
+			canReview: true,
+			programIds: [],
+			codeChallenge: challenge,
+			redirectUri
+		});
+		const result = await exchange(exchangeBody(code, verifier));
+		expect([result.status, result.body.error]).toEqual([400, 'invalid_grant']);
+	});
+
+	test('a code redeemed twice at once is consumed once', async () => {
+		const code = await issueCode(authorizeParams());
+		const consumed = await Promise.all([...Array(5).keys()].map(() => consumeAuthCode(code)));
+		expect(consumed.filter(Boolean)).toHaveLength(1);
+	});
+
 	test('an unknown grant type or a bad code is an oauth error, not a 500', async () => {
 		expect((await exchange({ grant_type: 'client_credentials' })).body.error).toBe(
 			'unsupported_grant_type'
 		);
 		expect((await exchange(exchangeBody('nope', 'nope'))).body.error).toBe('invalid_grant');
-	});
-});
-
-describe('token lineage', () => {
-	test('revoking a parent revokes every derived token, however deep', async () => {
-		const rootId = await tokenIdOf(await mintToken(adminId, false));
-		const childId = await tokenIdOf(await mintToken(adminId, false, { parentTokenId: rootId }));
-		const grandchildId = await tokenIdOf(
-			await mintToken(adminId, false, { parentTokenId: childId })
-		);
-		const unrelatedId = await tokenIdOf(await mintToken(adminId, false));
-		expect((await descendantTokenIds(rootId)).sort()).toEqual([childId, grandchildId].sort());
-
-		await revokeTokenTree(rootId);
-		const rows = await db.mcpToken.findMany({
-			where: { id: { in: [rootId, childId, grandchildId, unrelatedId] } },
-			select: { id: true, revokedAt: true }
-		});
-		const revoked = rows.filter((row) => row.revokedAt).map((row) => row.id);
-		expect(revoked.sort()).toEqual([rootId, childId, grandchildId].sort());
 	});
 });

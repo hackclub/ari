@@ -122,7 +122,9 @@ export class ReviewClaim {
 	guardLock(): boolean {
 		if (this.#context.readOnly) {
 			toast.error(
-				`${this.#context.lock.byName ?? 'Another reviewer'} is reviewing this. You're viewing it read-only`,
+				this.#context.shipState.archived
+					? 'This program is archived, so its ships are read-only'
+					: `${this.#context.lock.byName ?? 'Another reviewer'} is reviewing this. You're viewing it read-only`,
 				{ icon: 'lock' }
 			);
 			return false;

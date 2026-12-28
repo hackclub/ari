@@ -89,7 +89,11 @@ export async function consumeAuthCode(code: string): Promise<AuthCodeData | null
 		mlog('oauth', 'consume: code not found', { code: tail4(code) });
 		return null;
 	}
-	await db.mcpAuthCode.delete({ where: { id: row.id } }).catch(() => {});
+	const { count } = await db.mcpAuthCode.deleteMany({ where: { id: row.id } });
+	if (count === 0) {
+		mlog('oauth', 'consume: code already used', { code: tail4(code) });
+		return null;
+	}
 	if (row.expiresAt.getTime() < Date.now()) {
 		mlog('oauth', 'consume: code expired', { code: tail4(code) });
 		return null;

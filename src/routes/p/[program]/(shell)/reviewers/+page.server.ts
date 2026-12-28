@@ -4,6 +4,8 @@ import { ago } from '$lib/server/serialize';
 import { requirePermission, hasPermission, hasOrgPermission, requireUser } from '$lib/server/authz';
 import { systemUserId } from '$lib/server/systemUser';
 import {
+	grantRefusal,
+	noAccess,
 	parsePermissions,
 	parseTracks,
 	permSummary,
@@ -175,19 +177,41 @@ export const actions: Actions = {
 		];
 		if (!emails.length) return fail(400, { error: 'At least one valid email is required.' });
 
-		let added = 0;
-		for (const email of emails) {
-			// case-insensitive: a user row keeps the provider's case, and an exact match would
-			// stack an invite that person can never accept
-			const user = await db.user.findFirst({
-				where: { email: { equals: email, mode: 'insensitive' } }
+		const targets = await Promise.all(
+			emails.map(async (email) => {
+				// case-insensitive: a user row keeps the provider's case, and an exact match would
+				// stack an invite that person can never accept
+				const user = await db.user.findFirst({
+					where: { email: { equals: email, mode: 'insensitive' } }
+				});
+				const membership = user
+					? await db.membership.findUnique({
+							where: { userId_programId: { userId: user.id, programId: program.id } }
+						})
+					: null;
+				const pending = user
+					? null
+					: await db.invite.findFirst({
+							where: { email, programId: program.id, acceptedAt: null }
+						});
+				return { email, user, membership, pending };
+			})
+		);
+		// everyone is checked before the first write, so one refused address adds nobody
+		for (const target of targets) {
+			if (target.membership) continue; // left as they are: this form only adds
+			const refusal = grantRefusal(actor, program.id, target.pending ?? noAccess, {
+				permissions,
+				tracks
 			});
+			if (refusal) return fail(refusal.status, { error: refusal.error });
+		}
+
+		let added = 0;
+		for (const { email, user, membership, pending } of targets) {
 			if (user?.id === systemUserId) continue;
 			if (user) {
-				const existing = await db.membership.findUnique({
-					where: { userId_programId: { userId: user.id, programId: program.id } }
-				});
-				if (!existing) {
+				if (!membership) {
 					await db.membership.create({
 						data: { userId: user.id, programId: program.id, permissions, tracks }
 					});
@@ -206,9 +230,6 @@ export const actions: Actions = {
 					data: { acceptedAt: new Date() }
 				});
 			} else {
-				const pending = await db.invite.findFirst({
-					where: { email, programId: program.id, acceptedAt: null }
-				});
 				if (pending) {
 					await db.invite.update({ where: { id: pending.id }, data: { permissions, tracks } });
 				} else {

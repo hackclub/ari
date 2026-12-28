@@ -1,8 +1,9 @@
 import { fail } from '@sveltejs/kit';
 import { db } from '$lib/server/db';
 import { makerDisplaySelect, reviewedRow } from '$lib/server/serialize';
-import { trackScope, trackWhere, requirePermission } from '$lib/server/authz';
+import { trackScope, trackWhere, requirePermission, visibleShipWhere } from '$lib/server/authz';
 import { redispatchLastReview, type DispatchOutcome } from '$lib/server/outbound';
+import { assertProgramOpen } from '$lib/server/review/guards';
 import { listParam, newestDecidedFirst, pageParam, pageSlice, trackParam } from '$lib/shipList';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -112,12 +113,21 @@ export const actions: Actions = {
 		requirePermission(user, params.program, 'OVERRIDE_DECISIONS');
 		const id = String((await request.formData()).get('id') ?? '');
 		if (!id) return fail(400, { error: 'Missing submission id.' });
-		// scoped to this program so an id from another program cannot be resent here
+		const program = await db.program.findUnique({
+			where: { id: params.program },
+			select: { reviewersCannotReviewOwnProjects: true }
+		});
+		if (!program) return fail(404, { error: 'Submission not found.' });
+		// an id the review screen would not open cannot be resent from here either
 		const submission = await db.submission.findFirst({
-			where: { id, programId: params.program },
+			where: {
+				id,
+				...visibleShipWhere(user, params.program, program.reviewersCannotReviewOwnProjects)
+			},
 			select: { id: true }
 		});
 		if (!submission) return fail(404, { error: 'Submission not found.' });
+		await assertProgramOpen(db, params.program);
 		const outcome = await redispatchLastReview(id);
 		if (outcome !== 'queued') return fail(resendStatus[outcome], { error: resendRefusal[outcome] });
 		return { resent: true };

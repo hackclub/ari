@@ -62,7 +62,9 @@
 		missing. Ships are limited to your tracks. Your own ships are hidden when the program hides
 		them, and held or fraud-review ships stay hidden without <code>SECOND_PASS</code> or
 		<code>VIEW_FRAUD</code>. Org operators reach every program; everyone else reaches the programs
-		they are a member of.
+		they are a member of. An archived program is closed to its reviewers: only its point of contact,
+		people with <code>MANAGE_SETTINGS</code> and the org-wide roles still reach it, and nothing in it
+		can be claimed, decided or requeued until it is restored.
 	</p>
 	<RowList rows={accessRows} />
 	<p class="docProse">

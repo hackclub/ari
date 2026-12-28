@@ -69,7 +69,8 @@ export const readTools: DocRow[] = [
 	{
 		name: 'reviewer_stats',
 		mono: true,
-		description: "One reviewer's counts by decision and program, and their recent decisions."
+		description:
+			"One reviewer's counts by decision and program, and their recent decisions on ships you can open."
 	},
 	{
 		name: 'list_users',
@@ -147,7 +148,7 @@ export const writeTools: DocRow[] = [
 		name: 'add_member',
 		mono: true,
 		description:
-			'Add someone to a program with a set of permissions and tracks. People who have never signed in get an invite.'
+			'Add someone to a program with a set of permissions and tracks, out of those the token owner holds. People who have never signed in get an invite.'
 	},
 	{
 		name: 'remove_member',

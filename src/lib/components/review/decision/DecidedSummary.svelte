@@ -41,6 +41,9 @@
 		{#if recorded.audit.trim()}
 			<NoteQuote label="Audit · internal" text={recorded.audit} internal />
 		{/if}
+		{#if recorded.restricted}
+			<p class="state"><Icon name="lock" size={13} /> Review details are restricted</p>
+		{/if}
 	{/if}
 	{#if status === 'reverted'}
 		<p class="state"><Icon name="arrowL" size={13} /> Unshipped. The project can ship again.</p>
@@ -53,7 +56,7 @@
 		<p class="state">
 			<Icon name="shield" size={13} /> Under review. No one can act on it until the verdict lands.
 		</p>
-	{:else if context.shipState.decided && !context.shipState.canRevert}
+	{:else if context.shipState.decided && !context.shipState.canRevert && !context.shipState.archived}
 		<p class="state">
 			<Icon name="shield" size={13} /> Decided. Only organizers can requeue or unship it.
 		</p>

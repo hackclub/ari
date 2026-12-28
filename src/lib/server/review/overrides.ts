@@ -9,7 +9,8 @@ import { shipAuthorName } from '$lib/server/serialize';
 import { teardownVms } from '$lib/server/vm';
 import {
 	assertAccess,
-	assertTrack,
+	assertProgramOpen,
+	assertViewable,
 	done,
 	refuse,
 	refuseProblems,
@@ -19,11 +20,15 @@ import {
 async function decidedShip(user: App.SessionUser, programId: string, submissionId: string) {
 	const ship = await db.submission.findFirst({
 		where: { id: submissionId, programId },
-		include: { maker: true }
+		include: {
+			maker: true,
+			collaborators: { select: { maker: { select: { email: true, slackId: true } } } },
+			program: { select: { reviewersCannotReviewOwnProjects: true } }
+		}
 	});
 	if (!ship) throw error(404, 'Submission not found');
 	assertAccess(user, ship.programId);
-	assertTrack(user, ship.programId, ship.track);
+	assertViewable(user, ship.programId, ship, ship.program.reviewersCannotReviewOwnProjects);
 	return ship;
 }
 
@@ -57,10 +62,16 @@ export async function revertShip(
 	if (problems.length) return refuseProblems(problems);
 
 	const vmids = await shipVmIds(ship.id);
-	await db.$transaction([
-		db.submission.update({ where: { id: ship.id }, data: { status: 'reverted' } }),
-		db.reviewerVm.deleteMany({ where: { submissionId: ship.id } }),
-		db.activityEvent.create({
+	const reverted = await db.$transaction(async (transaction) => {
+		await assertProgramOpen(transaction, programId);
+		// only while it is still the decision that was read, so a concurrent requeue wins
+		const updated = await transaction.submission.updateMany({
+			where: { id: ship.id, status: ship.status },
+			data: { status: 'reverted' }
+		});
+		if (updated.count === 0) return false;
+		await transaction.reviewerVm.deleteMany({ where: { submissionId: ship.id } });
+		await transaction.activityEvent.create({
 			data: {
 				programId: ship.programId,
 				kind: 'REVERT',
@@ -76,8 +87,10 @@ export async function revertShip(
 					hasPublicMessage: publicNote.trim().length > 0
 				}
 			}
-		})
-	]);
+		});
+		return true;
+	});
+	if (!reverted) return refuse(409, 'notDecided', 'Only a decided ship can be unshipped.');
 	teardownVms(vmids);
 
 	const webhook = await dispatchReviewWebhook({
@@ -116,6 +129,7 @@ export async function requeueShip(
 	const vmids = await shipVmIds(ship.id);
 	try {
 		const requeued = await db.$transaction(async (transaction) => {
+			await assertProgramOpen(transaction, programId);
 			// only proceeds while still decided, so a concurrent revert cannot double-fire
 			const updated = await transaction.submission.updateMany({
 				where: { id: ship.id, status: { in: ['approved', 'changes', 'rejected'] } },

@@ -7,6 +7,8 @@ import type {
 	PastReview,
 	RecordedDecision
 } from '$lib/review/reviewTypes';
+import { emptyDraft } from '$lib/review/state/draftSeed';
+import { visibleShipWhere } from '$lib/server/authz';
 import { db } from '$lib/server/db';
 import { whenLabel } from '$lib/server/serialize';
 import {
@@ -24,23 +26,54 @@ const historyInclude = {
 
 export type HistoryReview = Prisma.ReviewGetPayload<{ include: typeof historyInclude }>;
 
-export const projectReviews = (programId: string, externalId: string): Promise<HistoryReview[]> =>
+// a project's versions differ in track, status and people, so each one is shown by its own rules
+export const projectReviews = (
+	user: App.SessionUser,
+	programId: string,
+	externalId: string,
+	excludeOwnProjects: boolean
+): Promise<HistoryReview[]> =>
 	db.review.findMany({
-		where: { submission: { programId, externalId } },
+		where: { submission: { externalId, ...visibleShipWhere(user, programId, excludeOwnProjects) } },
 		include: historyInclude,
 		orderBy: { createdAt: 'desc' }
 	});
 
 type ShipKey = { id: string; status: string; version: number };
 
-// only the newest decision on an earlier ship counts, and only when it asked for changes
+// the page and the approval share this, so nobody has to confirm a fix they cannot see
+export async function openFixRequest(
+	user: App.SessionUser,
+	ship: { programId: string; externalId: string; version: number },
+	excludeOwnProjects: boolean
+): Promise<HistoryReview | null> {
+	const latestPrior = await db.review.findFirst({
+		where: {
+			submission: {
+				programId: ship.programId,
+				externalId: ship.externalId,
+				version: { lt: ship.version },
+				status: { notIn: ['secondpass', 'fraudreview'] } // never sent to the maker
+			}
+		},
+		include: historyInclude,
+		orderBy: { createdAt: 'desc' }
+	});
+	if (latestPrior?.decision !== 'changes') return null;
+	const visible = await db.submission.count({
+		where: {
+			id: latestPrior.submissionId,
+			...visibleShipWhere(user, ship.programId, excludeOwnProjects)
+		}
+	});
+	return visible ? latestPrior : null;
+}
+
 export function fixTargets(
-	reviews: HistoryReview[],
-	ship: ShipKey,
+	latestPrior: HistoryReview | null,
 	canViewReviewed: boolean
 ): FixTarget[] {
-	const latestPrior = reviews.find((review) => review.submission.version < ship.version);
-	if (latestPrior?.decision !== 'changes') return [];
+	if (!latestPrior) return [];
 	return [
 		{
 			reviewId: latestPrior.id,
@@ -107,7 +140,7 @@ export function recordedDecision(
 	reviews: HistoryReview[],
 	ship: ShipKey,
 	rows: ReplayRows,
-	viewerId: string,
+	viewer: { id: string; canViewReviewed: boolean },
 	liveDeductions?: Record<string, number>
 ): RecordedDecision | null {
 	if (!closedStatuses.includes(ship.status)) return null;
@@ -117,19 +150,28 @@ export function recordedDecision(
 	const own = heldStatuses.includes(ship.status)
 		? { ...stored, deductionsSeconds: liveDeductions ?? null }
 		: stored;
-	const time = storedTimeRequest(own);
-	return {
+	const madeByViewer = own.reviewerId === viewer.id;
+	// a held ship only opens to a second passer, who confirms the decision from these
+	const restricted = !viewer.canViewReviewed && !madeByViewer && ship.status !== 'secondpass';
+	const outcome = {
 		reviewId: own.id,
 		decision: own.decision,
 		settlementVersion: own.settlementVersion,
-		timeModel: isSecondsReview(own) ? 'seconds' : 'legacyMinutes',
-		madeByViewer: own.reviewerId === viewerId,
+		timeModel: isSecondsReview(own) ? ('seconds' as const) : ('legacyMinutes' as const),
+		madeByViewer,
+		restricted,
 		reviewerName: own.reviewer.name,
 		decidedAt: own.createdAt.toISOString(),
 		when: whenLabel(own.createdAt),
 		approvedSeconds: storedApprovedSeconds(own),
 		reported: reportedSeconds(own, rows),
-		deductedSeconds: isSecondsReview(own) ? storedDeductedSeconds(own, rows) : 0,
+		deductedSeconds: isSecondsReview(own) ? storedDeductedSeconds(own, rows) : 0
+	};
+	// the time credited is on the reviewed list for everyone. how it was decided is not
+	if (restricted) return { ...emptyDraft(), ...outcome, earlierInputs: null };
+	const time = storedTimeRequest(own);
+	return {
+		...outcome,
 		note: own.noteToMaker,
 		audit: own.auditNote,
 		technicalFeatures: own.technicalFeatures,

@@ -1,8 +1,8 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
 import { generateMcpToken } from '$lib/server/mcp/auth';
 import { consumeAuthCode, verifyPkce } from '$lib/server/mcp/oauth';
 import { mlog, tail4 } from '$lib/server/mcp/log';
+import { mintDerivedToken } from '$lib/server/mcp/tokenLineage';
 
 const oauthError = (error: string, description: string, status = 400) => {
 	mlog('oauth', `token exchange FAILED: ${error}`, { description });
@@ -67,42 +67,28 @@ export const POST: RequestHandler = async ({ request }) => {
 			return oauthError('invalid_grant', 'PKCE verification failed.');
 		}
 
-		// the pasted token may have been revoked between consent and exchange
-		const parent = data.parentTokenId
-			? await db.mcpToken.findUnique({
-					where: { id: data.parentTokenId },
-					select: { id: true, expiresAt: true, revokedAt: true }
+		const { raw, hash, last4 } = generateMcpToken();
+		// the pasted token may have been revoked or deleted between consent and exchange
+		const minted = data.parentTokenId
+			? await mintDerivedToken(data.parentTokenId, {
+					tokenHash: hash,
+					userId: data.userId,
+					canWrite: data.canWrite,
+					canReview: data.canReview,
+					programIds: data.programIds,
+					label: 'OAuth connection (claude.ai)',
+					last4,
+					expiresAt: new Date(Date.now() + 7776000000) // 90 days: 90 * 24 * 60 * 60 * 1000
 				})
 			: null;
-		if (data.parentTokenId && (!parent || parent.revokedAt)) {
-			return oauthError('invalid_grant', 'The authorizing token is no longer valid.');
-		}
-
-		const { raw, hash, last4 } = generateMcpToken();
-		let expiresAt = new Date(Date.now() + 7776000000); // 90 days: 90 * 24 * 60 * 60 * 1000
-		// a derived token never outlives the one that authorized it
-		if (parent?.expiresAt && parent.expiresAt.getTime() < expiresAt.getTime()) {
-			expiresAt = parent.expiresAt;
-		}
-		await db.mcpToken.create({
-			data: {
-				tokenHash: hash,
-				userId: data.userId,
-				canWrite: data.canWrite,
-				canReview: data.canReview,
-				programIds: data.programIds,
-				label: 'OAuth connection (claude.ai)',
-				last4,
-				expiresAt,
-				parentTokenId: parent?.id ?? null
-			}
-		});
+		if (!minted) return oauthError('invalid_grant', 'The authorizing token is no longer valid.');
+		const { expiresAt } = minted;
 		mlog('oauth', 'token exchange OK - minted connection token', {
 			token: tail4(raw),
 			userId: data.userId,
 			canWrite: data.canWrite,
 			canReview: data.canReview,
-			parentTokenId: parent?.id ?? null,
+			parentTokenId: data.parentTokenId,
 			expiresAt: expiresAt.toISOString()
 		});
 

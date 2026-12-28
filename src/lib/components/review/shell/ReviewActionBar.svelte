@@ -123,9 +123,11 @@
 				size="sm"
 				icon="config"
 				disabled={context.readOnly || claim.lockLost}
-				title={context.readOnly
-					? 'Only the reviewer holding this ship can edit it'
-					: 'Edit ship details'}
+				title={context.shipState.archived
+					? 'This program is archived'
+					: context.readOnly
+						? 'Only the reviewer holding this ship can edit it'
+						: 'Edit ship details'}
 				aria-label="Edit ship"
 				data-review-edit
 				onclick={edit}

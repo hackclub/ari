@@ -5,6 +5,7 @@ import { dispatchReviewWebhook } from '$lib/server/outbound';
 import { teardownVms } from '$lib/server/vm';
 import type { SubmissionStatus } from '$db';
 import { hasPermission } from '$lib/server/authz';
+import { assertProgramOpen } from '$lib/server/review/guards';
 import { viewableShip } from './access';
 import { requireWrite, type Tool } from './shared';
 
@@ -61,6 +62,7 @@ export const requeueSubmission: Tool = {
 		let rolledBack: boolean;
 		try {
 			rolledBack = await db.$transaction(async (transaction) => {
+				await assertProgramOpen(transaction, programId);
 				// conditional update so a concurrent revert/requeue cannot double-fire.
 				// 'processing', not 'pending': the enrich job promotes it once evidence is re-captured
 				const updated = await transaction.submission.updateMany({

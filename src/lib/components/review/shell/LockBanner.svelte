@@ -31,7 +31,12 @@
 	}
 </script>
 
-{#if context.readOnly && !context.closed}
+{#if context.shipState.archived}
+	<div class="banner" role="alert" data-review-region="lockBanner" data-lock="archived">
+		<Icon name="lock" size={15} />
+		<span>This program is archived. Its ships are read-only until it is restored.</span>
+	</div>
+{:else if context.readOnly && !context.closed}
 	<div class="banner" role="alert" data-review-region="lockBanner" data-lock="readOnly">
 		<Icon name="lock" size={15} />
 		{#if viewOnly}

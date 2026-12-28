@@ -4,7 +4,7 @@ import { hasPermission } from '$lib/server/authz';
 import { claimTtlMs, isClaimStale } from '$lib/server/claims';
 import { db } from '$lib/server/db';
 import { programReauthConfig } from '$lib/server/reauth';
-import { fixTargets, projectReviews } from '$lib/server/review/loadHistory';
+import { fixTargets, openFixRequest } from '$lib/server/review/loadHistory';
 import { viewableShip } from './access';
 import type { Tool } from './shared';
 
@@ -35,10 +35,16 @@ export const getReviewForm: Tool = {
 				claimedById: true,
 				claimedAt: true,
 				claimedBy: { select: { name: true } },
-				program: { select: { hoursJustification: true, allowDeflation: true } }
+				program: {
+					select: {
+						hoursJustification: true,
+						allowDeflation: true,
+						reviewersCannotReviewOwnProjects: true
+					}
+				}
 			}
 		});
-		const [checklist, fields, reviews, reauth] = await Promise.all([
+		const [checklist, fields, fixRequest, reauth] = await Promise.all([
 			db.checklistItem.findMany({
 				where: { programId, tracks: { has: ship.track } },
 				orderBy: { order: 'asc' },
@@ -56,7 +62,11 @@ export const getReviewForm: Tool = {
 					required: true
 				}
 			}),
-			projectReviews(programId, ship.externalId),
+			openFixRequest(
+				context.user,
+				{ programId, externalId: ship.externalId, version: ship.version },
+				ship.program.reviewersCannotReviewOwnProjects
+			),
 			programReauthConfig(programId)
 		]);
 		const liveClaim = ship.claimedById && !isClaimStale(ship.claimedAt) ? ship.claimedAt : null;
@@ -80,7 +90,7 @@ export const getReviewForm: Tool = {
 			},
 			checklist: checklist.map((item) => item.label),
 			fields: fields.map((field) => ({ ...field, type: field.type as RuleFieldType })),
-			fixes: fixTargets(reviews, ship, hasPermission(context.user, programId, 'VIEW_REVIEWED')).map(
+			fixes: fixTargets(fixRequest, hasPermission(context.user, programId, 'VIEW_REVIEWED')).map(
 				(fix) => ({
 					reviewId: fix.reviewId,
 					version: fix.version,

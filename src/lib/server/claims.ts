@@ -170,9 +170,19 @@ export async function takeoverClaim(
 }
 
 // never extends a claim on a ship that left the queue: it must age out for the sweep
-export async function heartbeatClaim(submissionId: string, reviewerId: string): Promise<boolean> {
+export async function heartbeatClaim(
+	programId: string,
+	submissionId: string,
+	reviewerId: string
+): Promise<boolean> {
 	const refreshed = await db.submission.updateMany({
-		where: { id: submissionId, claimedById: reviewerId, status: { in: ['pending'] } },
+		where: {
+			id: submissionId,
+			programId,
+			program: { status: { not: 'ARCHIVED' } },
+			claimedById: reviewerId,
+			status: { in: ['pending'] }
+		},
 		data: { claimedAt: new Date() }
 	});
 	return refreshed.count === 1;

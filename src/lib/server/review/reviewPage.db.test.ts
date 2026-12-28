@@ -22,6 +22,7 @@ let hardwareOnly: App.SessionUser;
 
 const meta = {
 	color: '#338eda',
+	archived: false,
 	excludeOwnProjects: false,
 	reauthRequired: false,
 	reauthTtlMinutes: 60,

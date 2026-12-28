@@ -1,19 +1,26 @@
-import { isSelfReview, requirePermission } from '$lib/server/authz';
+import { canReviewProgram, isSelfReview, requirePermission } from '$lib/server/authz';
 import { claimSubmission, heartbeatClaim, releaseClaim, takeoverClaim } from '$lib/server/claims';
 import { db } from '$lib/server/db';
 import { endReauth, touchReauth } from '$lib/server/reauth';
 import type { ActionOutcome } from '$lib/review/reviewTypes';
 import {
+	archivedRefusal,
 	assertAccess,
 	assertTrack,
 	done,
+	programArchived,
 	reauthRefusal,
 	refuse,
 	selfReviewRefusal
 } from '$lib/server/review/guards';
 
 // a takeover is a claim that wins over a live holder, so both run the same gates
-async function claimGate(user: App.SessionUser, programId: string, submissionId: string) {
+async function claimGate(
+	user: App.SessionUser,
+	programId: string,
+	submissionId: string,
+	options: { via?: 'mcp' } = {}
+) {
 	const ship = await db.submission.findFirst({
 		where: { id: submissionId, programId },
 		select: {
@@ -29,9 +36,11 @@ async function claimGate(user: App.SessionUser, programId: string, submissionId:
 	assertTrack(user, programId, ship.track);
 	if (ship.program.reviewersCannotReviewOwnProjects && isSelfReview(user, ship, programId))
 		return { reauthRequired: false, refusal: selfReviewRefusal() };
+	if (await programArchived(db, programId))
+		return { reauthRequired: false, refusal: archivedRefusal() };
 
 	// the load redirect is the normal path: this covers a direct post and a grant that lapsed
-	const reauth = await reauthRefusal(user, programId, submissionId);
+	const reauth = await reauthRefusal(user, programId, submissionId, options);
 	return { reauthRequired: reauth.required, refusal: reauth.refusal };
 }
 
@@ -41,9 +50,10 @@ const closedRefusal = () =>
 export async function claimShip(
 	user: App.SessionUser,
 	programId: string,
-	submissionId: string
+	submissionId: string,
+	options: { via?: 'mcp' } = {}
 ): Promise<ActionOutcome<{ ok: true }>> {
-	const gate = await claimGate(user, programId, submissionId);
+	const gate = await claimGate(user, programId, submissionId, options);
 	if (gate.refusal) return gate.refusal;
 
 	const claim = await claimSubmission(submissionId, user.id);
@@ -81,8 +91,8 @@ export async function heartbeatShip(
 	programId: string,
 	submissionId: string
 ): Promise<{ ok: boolean; lost: boolean }> {
-	if (!user) return { ok: false, lost: true };
-	const held = await heartbeatClaim(submissionId, user.id);
+	if (!user || !canReviewProgram(user, programId)) return { ok: false, lost: true };
+	const held = await heartbeatClaim(programId, submissionId, user.id);
 	// a held heartbeat is active reviewing, so the grant only lapses on real inactivity
 	if (held) await touchReauth(user.id, programId);
 	return { ok: held, lost: !held };

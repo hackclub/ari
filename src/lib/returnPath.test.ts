@@ -29,6 +29,25 @@ describe('safeReturnPath', () => {
 		expect(safeReturnPath('/ok\\later', '/fallback')).toBe('/fallback');
 	});
 
+	test('refuses a path that only becomes a host once its dot segments are resolved', () => {
+		for (const raw of [
+			'/.//evil.example',
+			'/..//evil.example/path',
+			'/a/..//evil.example',
+			'/a/b/../..//evil.example',
+			'/%2e//evil.example',
+			'/%2E%2e//evil.example',
+			'/a/.%2e//evil.example?next=1#top',
+			'/.///evil.example'
+		]) {
+			expect(safeReturnPath(raw, '/fallback')).toBe('/fallback');
+		}
+		expect(safeReturnPath('/a/../programs?track=web#top', '/fallback')).toBe(
+			'/programs?track=web#top'
+		);
+		expect(safeReturnPath('/programs//queue', '/fallback')).toBe('/programs//queue');
+	});
+
 	test('refuses control characters and encoded tricks that still resolve same-site', () => {
 		expect(safeReturnPath('/\tevil.example', '/fallback')).toBe('/fallback');
 		expect(safeReturnPath('/\n/evil.example', '/fallback')).toBe('/fallback');

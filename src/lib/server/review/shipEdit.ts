@@ -13,9 +13,11 @@ import { shipAuthorName } from '$lib/server/serialize';
 import { triggerReenrich } from '$lib/server/webhooks';
 import {
 	assertAccess,
+	assertProgramOpen,
 	assertTrack,
 	done,
 	lockedRefusal,
+	reauthRefusal,
 	refuse,
 	selfReviewRefusal
 } from '$lib/server/review/guards';
@@ -62,10 +64,13 @@ async function editableShip(
 	assertTrack(user, programId, ship.track);
 	if (ship.program.reviewersCannotReviewOwnProjects && isSelfReview(user, ship, programId))
 		return { ship: null, refusal: selfReviewRefusal() };
+	await assertProgramOpen(db, programId);
 	if (ship.status !== 'pending')
 		return { ship: null, refusal: refuse(409, 'shipClosed', closedMessage) };
 	if (!(await canActOnSubmission(ship.id, user.id)))
 		return { ship: null, refusal: lockedRefusal() };
+	const reauth = await reauthRefusal(user, programId, submissionId);
+	if (reauth.refusal) return { ship: null, refusal: reauth.refusal };
 	return { ship, refusal: null };
 }
 
@@ -208,6 +213,7 @@ export async function editShip(
 		hackatimeProjects
 	};
 	const committed = await db.$transaction(async (transaction) => {
+		await assertProgramOpen(transaction, programId);
 		const updated = await transaction.submission.updateMany({
 			where: {
 				id: ship.id,

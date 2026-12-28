@@ -118,7 +118,9 @@ export async function createSession(
 export async function validateSession(rawToken: string) {
 	const session = await db.session.findUnique({
 		where: { id: sha256(rawToken) },
-		include: { user: { include: { memberships: true } } }
+		include: {
+			user: { include: { memberships: { include: { program: { select: { status: true } } } } } }
+		}
 	});
 	if (!session) return null;
 	if (session.expiresAt.getTime() < Date.now()) {

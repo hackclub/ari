@@ -3,6 +3,7 @@ import { sequence } from '@sveltejs/kit/hooks';
 import { env } from '$env/dynamic/public';
 import * as Sentry from '@sentry/sveltekit';
 import { sessionCookie, validateSession, type SessionWithUser } from '$lib/server/auth';
+import { sessionMemberships } from '$lib/server/authz';
 import { db } from '$lib/server/db';
 import { protectedResourceMetadata, authServerMetadata, baseUrl } from '$lib/server/mcp/oauth';
 import { mlog } from '$lib/server/mcp/log';
@@ -47,12 +48,7 @@ function toSessionUser(session: SessionWithUser): App.SessionUser {
 		avatarColor: user.avatarColor,
 		slackId: user.slackId,
 		orgPermissions: user.orgPermissions,
-		memberships: user.memberships.map((membership) => ({
-			programId: membership.programId,
-			permissions: membership.permissions,
-			isPoc: membership.isPoc,
-			tracks: membership.tracks
-		}))
+		memberships: sessionMemberships(user.memberships)
 	};
 }
 

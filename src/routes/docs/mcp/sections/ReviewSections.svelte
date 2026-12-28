@@ -38,7 +38,7 @@
 		<p>
 			Programs that ask reviewers to re-verify their identity cannot be reviewed with a token:
 			<code>get_review_form</code> reports <code>reauthRequired</code>, and the review tools refuse
-			those ships.
+			those ships, even right after you verified in the browser.
 		</p>
 	</Note>
 </DocSection>

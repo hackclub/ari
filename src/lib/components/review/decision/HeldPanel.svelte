@@ -129,7 +129,9 @@
 			: 'By a reviewer.'}
 		Nothing was sent to {context.programName} yet.
 	</p>
-	{#if !context.viewer.canSecondPass}
+	{#if context.shipState.archived}
+		<p class="who">It stays held while the program is archived.</p>
+	{:else if !context.viewer.canSecondPass}
 		<p class="who">Waiting for an organizer to confirm it.</p>
 	{:else if context.heldByViewer}
 		<p class="who">Your decision needs another organizer to confirm it.</p>
@@ -138,7 +140,7 @@
 	{/if}
 </section>
 
-{#if context.viewer.canSecondPass}
+{#if context.viewer.canSecondPass && !context.shipState.archived}
 	{#if !context.heldByViewer}
 		<BlockedList action="confirm" heading="Before you can confirm" />
 		{@render act(

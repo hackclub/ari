@@ -183,7 +183,7 @@ describe('heartbeatClaim', () => {
 	test('refreshes the holder and keeps the claim from going stale', async () => {
 		await claimSubmission(shipId, firstReviewer);
 		await ageClaim();
-		expect(await heartbeatClaim(shipId, firstReviewer)).toBe(true);
+		expect(await heartbeatClaim(programId, shipId, firstReviewer)).toBe(true);
 		expect(isClaimStale((await shipState()).claimedAt)).toBe(false);
 		expect((await claimSubmission(shipId, secondReviewer)).ok).toBe(false);
 	});
@@ -191,7 +191,7 @@ describe('heartbeatClaim', () => {
 	test('does nothing for a non-holder', async () => {
 		await claimSubmission(shipId, firstReviewer);
 		const before = (await shipState()).claimedAt!;
-		expect(await heartbeatClaim(shipId, secondReviewer)).toBe(false);
+		expect(await heartbeatClaim(programId, shipId, secondReviewer)).toBe(false);
 		expect((await shipState()).claimedAt!.getTime()).toBe(before.getTime());
 	});
 
@@ -202,7 +202,7 @@ describe('heartbeatClaim', () => {
 			where: { id: shipId },
 			data: { status: 'approved', claimedAt: stale }
 		});
-		expect(await heartbeatClaim(shipId, firstReviewer)).toBe(false);
+		expect(await heartbeatClaim(programId, shipId, firstReviewer)).toBe(false);
 		expect((await shipState()).claimedAt!.getTime()).toBe(stale.getTime());
 	});
 });
@@ -216,7 +216,7 @@ describe('takeoverClaim', () => {
 		expect(opens).toHaveLength(2);
 		expect(opens[0]).toMatchObject({ reviewerId: firstReviewer, closeReason: 'taken' });
 		expect(opens[1]).toEqual({ reviewerId: secondReviewer, closedAt: null, closeReason: null });
-		expect(await heartbeatClaim(shipId, firstReviewer)).toBe(false);
+		expect(await heartbeatClaim(programId, shipId, firstReviewer)).toBe(false);
 	});
 
 	test('re-taking your own live claim is not a new session, a stale one is', async () => {

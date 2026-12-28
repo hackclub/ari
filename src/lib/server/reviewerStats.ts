@@ -1,8 +1,8 @@
 import { db } from '$lib/server/db';
 import { hasOrgPermission } from '$lib/server/authz';
-import { getReviewerSessions, type ReviewSession } from '$lib/server/sessions';
+import { getReviewerSessions, sessionsWithin, type ReviewSession } from '$lib/server/sessions';
 import { storedApprovedSeconds } from '$lib/server/settlementStore';
-import type { ReviewDecision, Track } from '$db';
+import type { Prisma, ReviewDecision, Track } from '$db';
 
 export interface StatsRange {
 	since: Date | null;
@@ -66,10 +66,12 @@ export interface ReviewerOverview {
 	sessions: ReviewSession[];
 }
 
+// `visible` narrows which ships are named, never the totals
 export async function reviewerOverview(
 	programId: string,
 	reviewerId: string,
 	range: StatsRange,
+	visible: Prisma.SubmissionWhereInput,
 	now: number = Date.now()
 ): Promise<ReviewerOverview> {
 	const weekStart = new Date(now - 604800000); // 7 days: 7 * 24 * 60 * 60 * 1000
@@ -82,7 +84,7 @@ export async function reviewerOverview(
 		: undefined;
 	const rangeScoped = active ? { ...scoped, createdAt } : scoped;
 
-	const [groups, weekDirect, recent, vms, sessions, secondPassEvents] = await Promise.all([
+	const [groups, weekDirect, recent, vms, vmCount, sessions, secondPassEvents] = await Promise.all([
 		db.review.groupBy({
 			by: ['decision', 'settlementVersion'],
 			where: rangeScoped,
@@ -91,7 +93,7 @@ export async function reviewerOverview(
 		}),
 		db.review.count({ where: { ...scoped, createdAt: { gte: weekStart } } }),
 		db.review.findMany({
-			where: rangeScoped,
+			where: { ...rangeScoped, submission: { AND: [{ programId }, visible] } },
 			orderBy: { createdAt: 'desc' },
 			take: 15,
 			select: {
@@ -105,7 +107,7 @@ export async function reviewerOverview(
 			}
 		}),
 		db.reviewerVm.findMany({
-			where: { reviewerId, programId, ...(active ? { createdAt } : {}) },
+			where: { reviewerId, programId, submission: visible, ...(active ? { createdAt } : {}) },
 			orderBy: { createdAt: 'desc' },
 			select: {
 				id: true,
@@ -114,6 +116,7 @@ export async function reviewerOverview(
 				submission: { select: { id: true, title: true } }
 			}
 		}),
+		db.reviewerVm.count({ where: { reviewerId, programId, ...(active ? { createdAt } : {}) } }),
 		getReviewerSessions(
 			programId,
 			reviewerId,
@@ -134,6 +137,14 @@ export async function reviewerOverview(
 			select: { kind: true, createdAt: true }
 		})
 	]);
+
+	const openedIds = sessions.flatMap((session) =>
+		session.reviews.map((review) => review.submissionId)
+	);
+	const visibleOpens = await db.submission.findMany({
+		where: { AND: [{ programId, id: { in: [...new Set(openedIds)] } }, visible] },
+		select: { id: true }
+	});
 
 	let directTotal = 0;
 	let directApproved = 0;
@@ -175,7 +186,7 @@ export async function reviewerOverview(
 			secondPass,
 			timeWorkedMs: sessions.reduce((sum, session) => sum + session.totalMs, 0),
 			sessionCount: sessions.length,
-			vmCount: vms.length
+			vmCount
 		},
 		recent: recent.map((review) => ({
 			id: review.id,
@@ -194,7 +205,7 @@ export async function reviewerOverview(
 			title: launch.submission?.title ?? null,
 			createdAt: launch.createdAt
 		})),
-		sessions
+		sessions: sessionsWithin(sessions, new Set(visibleOpens.map((ship) => ship.id)))
 	};
 }
 

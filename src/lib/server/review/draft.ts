@@ -98,6 +98,7 @@ export async function saveDraft(
 		const status = (caught as { status?: number }).status;
 		if (status === 404) return { ok: false, status, error: 'not_found' };
 		if (status === 403) return { ok: false, status, error: 'forbidden' };
+		if (status === 409) return { ok: false, status, error: 'archived' };
 		throw caught;
 	}
 	// only the claim holder builds a decision on an open ship
